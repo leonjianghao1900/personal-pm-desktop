@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/personal-pm/backup-v3.schema.json",
+  "title": "personal-pm single-workspace backup v3",
+  "type": "object",
+  "required": [
+    "version",
+    "projects",
+    "tasks",
+    "task_dependencies",
+    "cost_categories",
+    "costs",
+    "inbox_items",
+    "attachments"
+  ],
+  "properties": {
+    "version": { "const": 3 },
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "exported_at": { "type": "string" },
+    "workspace_name": { "type": "string" },
+    "generator": { "type": "string" },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } },
+    "task_dependencies": { "type": "array", "items": { "$ref": "#/$defs/dependency" } },
+    "cost_categories": { "type": "array", "items": { "$ref": "#/$defs/costCategory" } },
+    "costs": { "type": "array", "items": { "$ref": "#/$defs/cost" } },
+    "inbox_items": { "type": "array", "items": { "$ref": "#/$defs/inboxItem" } },
+    "attachments": { "type": "array", "items": { "$ref": "#/$defs/attachment" } }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "project": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "description": { "type": ["string", "null"] },
+        "start_date": { "type": ["string", "null"] },
+        "end_date": { "type": ["string", "null"] },
+        "status": { "type": "string" },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["id", "project_id", "name"],
+      "properties": {
+        "id": { "type": "integer" },
+        "project_id": { "type": "integer" },
+        "parent_id": { "type": ["integer", "null"] },
+        "name": { "type": "string" },
+        "description": { "type": ["string", "null"] },
+        "status": { "type": "string" },
+        "priority": { "type": "string" },
+        "start_date": { "type": ["string", "null"] },
+        "end_date": { "type": ["string", "null"] },
+        "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "sort_order": { "type": "integer" },
+        "is_milestone": { "type": ["integer", "boolean"] },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "required": ["id", "predecessor_id", "successor_id"],
+      "properties": {
+        "id": { "type": "integer" },
+        "predecessor_id": { "type": "integer" },
+        "successor_id": { "type": "integer" },
+        "dep_type": { "type": "string" },
+        "created_at": { "type": "string" }
+      }
+    },
+    "costCategory": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "is_builtin": { "type": ["integer", "boolean"] },
+        "sort_order": { "type": "integer" }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "required": ["id", "project_id", "amount", "spent_at"],
+      "properties": {
+        "id": { "type": "integer" },
+        "project_id": { "type": "integer" },
+        "task_id": { "type": ["integer", "null"] },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number", "exclusiveMinimum": 0 },
+        "description": { "type": ["string", "null"] },
+        "spent_at": { "type": "string" },
+        "created_at": { "type": "string" }
+      }
+    },
+    "inboxItem": {
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "type": "integer" },
+        "kind": { "type": "string" },
+        "title": { "type": "string" },
+        "notes": { "type": ["string", "null"] },
+        "priority": { "type": "string" },
+        "due_at": { "type": ["string", "null"] },
+        "project_id": { "type": ["integer", "null"] },
+        "promoted_task_id": { "type": ["integer", "null"] },
+        "status": { "type": "string" },
+        "created_at": { "type": "string" },
+        "completed_at": { "type": ["string", "null"] }
+      }
+    },
+    "attachment": {
+      "type": "object",
+      "required": ["id", "entity_type", "entity_id", "original_name", "stored_path"],
+      "properties": {
+        "id": { "type": "integer" },
+        "entity_type": { "enum": ["task", "cost", "inbox"] },
+        "entity_id": { "type": "integer" },
+        "original_name": { "type": "string" },
+        "mime": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "stored_path": { "type": "string" },
+        "uploaded_at": { "type": "string" }
+      }
+    }
+  }
+}
