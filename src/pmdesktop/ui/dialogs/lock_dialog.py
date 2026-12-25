@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from pmdesktop.branding import APP_DISPLAY_NAME, load_app_icon
 from pmdesktop.services.auth import AuthService
 
 
@@ -21,7 +22,10 @@ class LockDialog(QDialog):
         super().__init__(parent)
         self.auth = auth
         self.logout_requested = False
-        self.setWindowTitle("已锁定")
+        self.setWindowTitle(f"{APP_DISPLAY_NAME} · 已锁定")
+        icon = load_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.setModal(True)
         self.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
         self.resize(360, 180)

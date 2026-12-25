@@ -118,3 +118,6 @@ QScrollArea {
 QLabel#Muted {
     color: #98989d;
 }
+QLabel#BrandTitle, QLabel#AboutTitle {
+    font-weight: 700;
+}

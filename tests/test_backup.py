@@ -178,7 +178,11 @@ def test_id_remapping_does_not_touch_other_workspace(admin_env, tmp_path):
 
 
 def test_import_into_new_workspace(admin_env):
-    result = admin_env["backup"].import_into_new_workspace(FIXTURES / "v2.json", "Imported Demo")
+    result = admin_env["backup"].import_into_new_workspace(
+        FIXTURES / "v2.json",
+        "Imported Demo",
+        actor=admin_env["auth"].session,
+    )
     workspace = admin_env["workspaces"].get(result.workspace_id)
     assert workspace["name"] == "Imported Demo"
     projects = admin_env["projects"].list_for_workspace(result.workspace_id)
@@ -199,7 +203,7 @@ def test_full_instance_backup_restore_omits_password_hash(admin_env, tmp_path):
     )
     admin_env["projects"].create(admin_env["workspace"]["id"], "Demo Project")
     dest = tmp_path / "full.zip"
-    admin_env["backup"].export_full_instance(dest)
+    admin_env["backup"].export_full_instance(dest, actor=admin_env["auth"].session)
     with zipfile.ZipFile(dest) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         dumped = json.dumps(manifest)
@@ -219,12 +223,16 @@ def test_full_instance_backup_restore_omits_password_hash(admin_env, tmp_path):
     db = Database(paths.db_path)
     apply_migrations(db)
     backup = BackupService(db, paths, AttachmentManager(db, paths.blobs_dir))
-    result = backup.import_full_instance(dest)
+    result = backup.import_full_instance(dest, admin_password="restored-admin-password")
     assert result["workspaces"] == 1
     assert result["users"] == 2
     users = db.fetch_all("SELECT email, password_hash, must_rotate_password FROM users")
     assert {row["email"] for row in users} == {"admin@example.com", "member@example.com"}
-    assert all(row["must_rotate_password"] == 1 for row in users)
+    member = next(row for row in users if row["email"] == "member@example.com")
+    admin = next(row for row in users if row["email"] == "admin@example.com")
+    assert member["must_rotate_password"] == 1
+    assert admin["must_rotate_password"] == 0
+    assert "member@example.com" in (result.get("temporary_passwords") or {})
     projects = db.fetch_all("SELECT name FROM projects")
     assert projects[0]["name"] == "Demo Project"
     db.close()
@@ -232,6 +240,6 @@ def test_full_instance_backup_restore_omits_password_hash(admin_env, tmp_path):
 
 def test_single_workspace_import_rejects_full_instance(admin_env, tmp_path):
     dest = tmp_path / "full.zip"
-    admin_env["backup"].export_full_instance(dest)
+    admin_env["backup"].export_full_instance(dest, actor=admin_env["auth"].session)
     with pytest.raises(BackupError):
         admin_env["backup"].import_into_workspace(admin_env["workspace"]["id"], dest)

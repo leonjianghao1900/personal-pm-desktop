@@ -21,6 +21,13 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.backup.errors import BackupError
 from pmdesktop.backup.service import BackupService
+from pmdesktop.branding import (
+    APP_DISPLAY_NAME_MIXED,
+    WEB_EDITION_NAME,
+    WEB_EDITION_URL,
+    about_version_text,
+    logo_label,
+)
 from pmdesktop.domain import PRESET_COLORS
 from pmdesktop.platform.paths import AppPaths
 from pmdesktop.repository.users import UserRepository
@@ -31,6 +38,7 @@ from pmdesktop.services.idle_lock import ALLOWED_IDLE_MINUTES, normalize_idle_mi
 from pmdesktop.services.updates import UpdateCheckError, check_latest_release
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.password_dialog import ChangePasswordDialog
+from pmdesktop.ui.dialogs.restore_admin_dialog import RestoreAdminPasswordDialog
 from pmdesktop.ui.dialogs.user_dialogs import CreateUserDialog, EditUserDialog, ResetPasswordDialog
 
 
@@ -85,6 +93,26 @@ class SettingsPage(QWidget):
         heading = QLabel("设置")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
 
+        about_title = QLabel("关于")
+        about_title.setObjectName("SectionTitle")
+        about_row = QHBoxLayout()
+        about_row.addWidget(logo_label(64, "AboutLogo"))
+        about_text = QVBoxLayout()
+        about_name = QLabel(APP_DISPLAY_NAME_MIXED)
+        about_name.setObjectName("AboutTitle")
+        about_name.setStyleSheet("font-size: 16px; font-weight: 700;")
+        about_version = QLabel(about_version_text())
+        about_version.setObjectName("AboutVersion")
+        about_contract = QLabel(
+            f"与 Web 版 {WEB_EDITION_NAME} 共享统一数据契约，备份可双向导入导出。\n{WEB_EDITION_URL}"
+        )
+        about_contract.setObjectName("AboutContract")
+        about_contract.setWordWrap(True)
+        about_text.addWidget(about_name)
+        about_text.addWidget(about_version)
+        about_text.addWidget(about_contract)
+        about_row.addLayout(about_text, 1)
+
         password_title = QLabel("修改密码")
         password_title.setObjectName("SectionTitle")
         change_password = QPushButton("修改密码")
@@ -133,7 +161,7 @@ class SettingsPage(QWidget):
         backup_title = QLabel("备份 / 恢复")
         backup_title.setObjectName("SectionTitle")
         hint = QLabel(
-            "单工作区 JSON / ZIP 可与 personal-pm-web 双向导入。"
+            f"单工作区 JSON / ZIP 可与 {WEB_EDITION_NAME} 双向导入。"
             "Full-instance 备份仅用于桌面端之间迁移，不含密码哈希。"
         )
         hint.setWordWrap(True)
@@ -147,6 +175,9 @@ class SettingsPage(QWidget):
         import_new = QPushButton("导入到新工作区")
         export_full = QPushButton("导出 Full-instance")
         import_full = QPushButton("恢复 Full-instance")
+        self.import_new_button = import_new
+        self.export_full_button = export_full
+        self.import_full_button = import_full
         for button in (export_json, export_zip, import_current, import_new, export_full, import_full):
             button.setObjectName("SecondaryButton")
         export_json.clicked.connect(self._export_json)
@@ -168,6 +199,8 @@ class SettingsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
+        layout.addWidget(about_title)
+        layout.addLayout(about_row)
         layout.addWidget(password_title)
         layout.addWidget(change_password)
         layout.addWidget(lock_title)
@@ -187,10 +220,22 @@ class SettingsPage(QWidget):
         layout.addWidget(self.status)
         layout.addStretch()
         self._load_idle_setting()
+        self._refresh_admin_backup_controls()
 
     def set_workspace(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id
         self._reload_categories()
+        self._refresh_admin_backup_controls()
+
+    def _is_admin(self) -> bool:
+        session = self.auth.session if self.auth is not None else None
+        return bool(session and session.is_admin)
+
+    def _refresh_admin_backup_controls(self) -> None:
+        visible = self._is_admin()
+        for button in (self.import_new_button, self.export_full_button, self.import_full_button):
+            button.setVisible(visible)
+            button.setEnabled(visible)
 
     def _load_idle_setting(self) -> None:
         minutes = 0
@@ -364,11 +409,17 @@ class SettingsPage(QWidget):
         self._notify_changed()
 
     def _import_new(self) -> None:
+        if not self._is_admin():
+            QMessageBox.warning(self, "无法操作", "只有管理员可以导入到新工作区")
+            return
         source = self._pick_backup()
         if source is None:
             return
         try:
-            result = self.backup.import_into_new_workspace(source)
+            result = self.backup.import_into_new_workspace(
+                source,
+                actor=self.auth.session if self.auth else None,
+            )
         except BackupError as exc:
             QMessageBox.warning(self, "导入失败", str(exc))
             return
@@ -376,33 +427,62 @@ class SettingsPage(QWidget):
         self._notify_changed()
 
     def _export_full(self) -> None:
+        if not self._is_admin():
+            QMessageBox.warning(self, "无法操作", "只有管理员可以导出 Full-instance")
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, "导出 Full-instance", "pm-full-instance.zip", "ZIP (*.zip)"
         )
         if not path:
             return
-        result = self.backup.export_full_instance(Path(path))
+        try:
+            result = self.backup.export_full_instance(
+                Path(path),
+                actor=self.auth.session if self.auth else None,
+            )
+        except BackupError as exc:
+            QMessageBox.warning(self, "导出失败", str(exc))
+            return
         self.status.setText(f"已导出 {result.path}")
 
     def _import_full(self) -> None:
+        if not self._is_admin():
+            QMessageBox.warning(self, "无法操作", "只有管理员可以恢复 Full-instance")
+            return
         path, _ = QFileDialog.getOpenFileName(self, "选择 Full-instance", "", "ZIP (*.zip)")
         if not path:
             return
         confirm = QMessageBox.question(
             self,
             "确认恢复",
-            "Full-instance 恢复会替换本机全部工作区和用户，且需要重新设置密码。继续？",
+            "Full-instance 恢复会替换本机全部工作区和用户。继续？",
         )
         if confirm != QMessageBox.StandardButton.Yes:
             return
+        dialog = RestoreAdminPasswordDialog(self)
+        if dialog.exec() != RestoreAdminPasswordDialog.DialogCode.Accepted:
+            return
         try:
-            result = self.backup.import_full_instance(Path(path))
+            result = self.backup.import_full_instance(
+                Path(path),
+                actor=self.auth.session if self.auth else None,
+                admin_password=dialog.password,
+            )
         except BackupError as exc:
             QMessageBox.warning(self, "恢复失败", str(exc))
             return
-        self.status.setText(
-            f"已恢复 {result['workspaces']} 个工作区、{result['users']} 个用户。请重新登录并设置密码。"
-        )
+        extras = result.get("temporary_passwords") or {}
+        summary = [
+            f"已恢复 {result['workspaces']} 个工作区、{result['users']} 个用户。",
+            "请使用刚才设置的管理员密码重新登录。",
+        ]
+        if extras:
+            lines = [f"{email}: {password}" for email, password in extras.items()]
+            summary.append("以下账号的一次性临时密码（登录后需立即修改）：")
+            summary.extend(lines)
+            summary.append("也可稍后在「用户」中重置这些账号的密码。")
+        QMessageBox.information(self, "恢复完成", "\n".join(summary))
+        self.status.setText(summary[0])
         self._notify_changed()
 
     def _notify_changed(self) -> None:

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from pmdesktop.branding import APP_DISPLAY_NAME, brand_header, load_app_icon
 from pmdesktop.services.auth import AuthError, AuthService
 
 
@@ -18,10 +19,14 @@ class LoginDialog(QDialog):
     def __init__(self, auth: AuthService, parent=None):
         super().__init__(parent)
         self.auth = auth
-        self.setWindowTitle("登录")
+        self.setWindowTitle(APP_DISPLAY_NAME)
+        icon = load_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.setModal(True)
-        self.resize(380, 200)
+        self.resize(420, 280)
 
+        header = brand_header(APP_DISPLAY_NAME, "离线登录")
         hint = QLabel("使用本地账号登录。本应用完全离线。")
         hint.setObjectName("Muted")
         self.email = QLineEdit()
@@ -39,6 +44,7 @@ class LoginDialog(QDialog):
         buttons.addWidget(submit)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(header)
         layout.addWidget(hint)
         layout.addLayout(form)
         layout.addLayout(buttons)

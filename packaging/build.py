@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Personal PM Desktop with PyInstaller on Windows, macOS, or Linux."""
+"""Build 应龙桌面 (PersonalPMDesktop) with PyInstaller on Windows, macOS, or Linux."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def expected_output() -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build Personal PM Desktop with PyInstaller")
+    parser = argparse.ArgumentParser(description="Build 应龙桌面 with PyInstaller")
     parser.add_argument("--skip-clean", action="store_true", help="Keep existing build/ and dist/")
     args = parser.parse_args(argv)
 

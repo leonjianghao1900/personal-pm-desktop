@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 
 from pmdesktop.attachments.manager import AttachmentManager
@@ -116,7 +117,7 @@ class CostService:
             amount = float(amount)
         except (TypeError, ValueError) as exc:
             raise DomainError("金额无效") from exc
-        if amount <= 0:
+        if not math.isfinite(amount) or amount <= 0:
             raise DomainError("金额必须大于 0")
         spent_at = optional_date(data.get("spent_at"), "支出日期")
         if not spent_at:

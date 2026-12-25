@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "personal-pm-desktop"
-version = "0.1.0"
-description = "Offline native desktop personal project manager (PySide6 + SQLite)"
+version = "1.0.0"
+description = "应龙桌面 (Yinglong) — offline native desktop personal project manager (PySide6 + SQLite)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -30,7 +30,7 @@ pmdesktop = "pmdesktop.ui.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pmdesktop = ["ui/themes/*.qss"]
+pmdesktop = ["ui/themes/*.qss", "assets/icons/*.png"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
