@@ -54,11 +54,11 @@ def bootstrap(data_dir: str | None = None) -> AppContext:
     )
 
 
-def ensure_application() -> QApplication:
+def ensure_application(argv: list[str] | None = None) -> QApplication:
     existing = QApplication.instance()
     if existing is not None:
         return existing
-    return QApplication(sys.argv)
+    return QApplication(sys.argv if argv is None else argv)
 
 
 def run_session(context: AppContext, app: QApplication) -> int:
@@ -86,12 +86,18 @@ def run_session(context: AppContext, app: QApplication) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    del argv
+    from pmdesktop.cli import parse_args, run_smoke_test
+
+    raw = list(sys.argv[1:] if argv is None else argv)
+    args = parse_args(raw)
+    if args.smoke_test:
+        return run_smoke_test(args.data_dir)
+
     os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", ""))
     if os.environ.get("QT_QPA_PLATFORM") == "":
         os.environ.pop("QT_QPA_PLATFORM", None)
-    app = ensure_application()
-    context = bootstrap()
+    app = ensure_application([sys.argv[0]] if argv is None else [sys.argv[0], *raw])
+    context = bootstrap(args.data_dir)
     try:
         while True:
             code = run_session(context, app)

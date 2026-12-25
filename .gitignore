@@ -19,6 +19,10 @@
 /dist/
 /build/
 *.egg-info/
+*.dmg
+*.exe
+SHA256SUMS.txt
+packaging/Output/
 
 # Python
 .venv/
