@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -19,9 +21,17 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.backup.errors import BackupError
 from pmdesktop.backup.service import BackupService
+from pmdesktop.domain import PRESET_COLORS
+from pmdesktop.platform.paths import AppPaths
 from pmdesktop.repository.users import UserRepository
 from pmdesktop.repository.workspaces import WorkspaceRepository
 from pmdesktop.services.auth import AuthError, AuthService
+from pmdesktop.services.errors import DomainError
+from pmdesktop.services.idle_lock import ALLOWED_IDLE_MINUTES, normalize_idle_minutes
+from pmdesktop.services.updates import UpdateCheckError, check_latest_release
+from pmdesktop.services.workspace import WorkspaceServices
+from pmdesktop.ui.dialogs.password_dialog import ChangePasswordDialog
+from pmdesktop.ui.dialogs.user_dialogs import CreateUserDialog, EditUserDialog, ResetPasswordDialog
 
 
 class PlaceholderPage(QWidget):
@@ -41,7 +51,7 @@ class PlaceholderPage(QWidget):
 class UnassignedPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        heading = QLabel("尚未分配工作区")
+        heading = QLabel("等待分配工作区")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
         body = QLabel("请联系管理员将你分配到一个工作区。在此之前无法查看项目数据。")
         body.setWordWrap(True)
@@ -53,13 +63,75 @@ class UnassignedPage(QWidget):
 
 
 class SettingsPage(QWidget):
-    def __init__(self, backup: BackupService, parent=None):
+    idleTimeoutChanged = Signal(int)
+    passwordChanged = Signal()
+
+    def __init__(
+        self,
+        backup: BackupService,
+        *,
+        auth: AuthService | None = None,
+        paths: AppPaths | None = None,
+        services: WorkspaceServices | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.backup = backup
+        self.auth = auth
+        self.paths = paths
+        self.services = services
         self.workspace_id: int | None = None
         self.on_data_changed = None
-        heading = QLabel("设置 · 备份 / 恢复")
+        heading = QLabel("设置")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+
+        password_title = QLabel("修改密码")
+        password_title.setObjectName("SectionTitle")
+        change_password = QPushButton("修改密码")
+        change_password.clicked.connect(self._change_password)
+
+        lock_title = QLabel("空闲自动锁屏")
+        lock_title.setObjectName("SectionTitle")
+        self.idle_combo = QComboBox()
+        labels = {0: "关闭", 5: "5 分钟", 15: "15 分钟", 30: "30 分钟"}
+        for minutes in ALLOWED_IDLE_MINUTES:
+            self.idle_combo.addItem(labels[minutes], minutes)
+        self.idle_combo.currentIndexChanged.connect(self._idle_changed)
+
+        update_title = QLabel("更新")
+        update_title.setObjectName("SectionTitle")
+        update_hint = QLabel("默认完全离线。只有点击下方按钮时才会访问 GitHub Releases。")
+        update_hint.setObjectName("Muted")
+        update_hint.setWordWrap(True)
+        check_update = QPushButton("手动检查更新")
+        check_update.setObjectName("SecondaryButton")
+        check_update.clicked.connect(self._check_update)
+        self.update_status = QLabel("")
+        self.update_status.setWordWrap(True)
+
+        category_title = QLabel("费用分类")
+        category_title.setObjectName("SectionTitle")
+        self.category_table = QTableWidget(0, 3)
+        self.category_table.setHorizontalHeaderLabels(["名称", "颜色", "内置"])
+        self.category_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        add_cat = QPushButton("新建类别")
+        add_cat.clicked.connect(self._create_category)
+        rename_cat = QPushButton("重命名")
+        rename_cat.setObjectName("SecondaryButton")
+        rename_cat.clicked.connect(self._rename_category)
+        recolor_cat = QPushButton("更换颜色")
+        recolor_cat.setObjectName("SecondaryButton")
+        recolor_cat.clicked.connect(self._recolor_category)
+        delete_cat = QPushButton("删除类别")
+        delete_cat.setObjectName("SecondaryButton")
+        delete_cat.clicked.connect(self._delete_category)
+        cat_buttons = QHBoxLayout()
+        for button in (add_cat, rename_cat, recolor_cat, delete_cat):
+            cat_buttons.addWidget(button)
+        cat_buttons.addStretch()
+
+        backup_title = QLabel("备份 / 恢复")
+        backup_title.setObjectName("SectionTitle")
         hint = QLabel(
             "单工作区 JSON / ZIP 可与 personal-pm-web 双向导入。"
             "Full-instance 备份仅用于桌面端之间迁移，不含密码哈希。"
@@ -96,15 +168,151 @@ class SettingsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
+        layout.addWidget(password_title)
+        layout.addWidget(change_password)
+        layout.addWidget(lock_title)
+        layout.addWidget(self.idle_combo)
+        layout.addWidget(update_title)
+        layout.addWidget(update_hint)
+        layout.addWidget(check_update)
+        layout.addWidget(self.update_status)
+        layout.addWidget(category_title)
+        layout.addWidget(self.category_table)
+        layout.addLayout(cat_buttons)
+        layout.addWidget(backup_title)
         layout.addWidget(hint)
         layout.addLayout(row1)
         layout.addLayout(row2)
         layout.addLayout(row3)
         layout.addWidget(self.status)
         layout.addStretch()
+        self._load_idle_setting()
 
     def set_workspace(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id
+        self._reload_categories()
+
+    def _load_idle_setting(self) -> None:
+        minutes = 0
+        if self.paths is not None:
+            minutes = normalize_idle_minutes(self.paths.load_config().get("idle_lock_minutes"))
+        index = self.idle_combo.findData(minutes)
+        self.idle_combo.blockSignals(True)
+        if index >= 0:
+            self.idle_combo.setCurrentIndex(index)
+        self.idle_combo.blockSignals(False)
+
+    def _idle_changed(self) -> None:
+        minutes = normalize_idle_minutes(self.idle_combo.currentData())
+        if self.paths is not None:
+            self.paths.save_config({"idle_lock_minutes": minutes})
+        self.idleTimeoutChanged.emit(minutes)
+
+    def _change_password(self) -> None:
+        if self.auth is None:
+            return
+        dialog = ChangePasswordDialog(self.auth, parent=self)
+        if dialog.exec() == ChangePasswordDialog.DialogCode.Accepted:
+            self.status.setText("密码已更新")
+            self.passwordChanged.emit()
+
+    def _check_update(self) -> None:
+        try:
+            result = check_latest_release()
+        except UpdateCheckError as exc:
+            self.update_status.setText(str(exc))
+            return
+        latest = result.get("latest_version") or "未知"
+        if result.get("has_update"):
+            self.update_status.setText(f"发现新版本 {latest}（当前 {result['current_version']}）")
+        else:
+            self.update_status.setText(f"当前已是最新版本（{result['current_version']} / 最新 {latest}）")
+
+    def _reload_categories(self) -> None:
+        self.category_table.setRowCount(0)
+        if self.workspace_id is None or self.services is None:
+            return
+        rows = self.services.categories.list(self.workspace_id)
+        self.category_table.setRowCount(len(rows))
+        for index, row in enumerate(rows):
+            name_item = QTableWidgetItem(row["name"])
+            name_item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
+            color_item = QTableWidgetItem(row.get("color") or "")
+            color_item.setBackground(QColor(row.get("color") or "#8e8e93"))
+            builtin = QTableWidgetItem("是" if row.get("is_builtin") else "")
+            self.category_table.setItem(index, 0, name_item)
+            self.category_table.setItem(index, 1, color_item)
+            self.category_table.setItem(index, 2, builtin)
+
+    def _selected_category_id(self) -> int | None:
+        row = self.category_table.currentRow()
+        if row < 0:
+            return None
+        item = self.category_table.item(row, 0)
+        return int(item.data(Qt.ItemDataRole.UserRole)) if item else None
+
+    def _create_category(self) -> None:
+        if self.workspace_id is None or self.services is None:
+            QMessageBox.warning(self, "无法操作", "当前账号没有工作区")
+            return
+        name, ok = QInputDialog.getText(self, "新建类别", "类别名称")
+        if not ok:
+            return
+        try:
+            self.services.categories.create(self.workspace_id, {"name": name, "color": PRESET_COLORS[0]})
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法创建类别", str(exc))
+            return
+        self._reload_categories()
+        self._notify_changed()
+
+    def _rename_category(self) -> None:
+        category_id = self._selected_category_id()
+        if self.workspace_id is None or self.services is None or category_id is None:
+            return
+        current = self.services.categories.get(self.workspace_id, category_id)
+        if current is None:
+            return
+        name, ok = QInputDialog.getText(self, "重命名类别", "类别名称", text=current["name"])
+        if not ok:
+            return
+        try:
+            self.services.categories.rename(self.workspace_id, category_id, name)
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法重命名", str(exc))
+            return
+        self._reload_categories()
+        self._notify_changed()
+
+    def _recolor_category(self) -> None:
+        category_id = self._selected_category_id()
+        if self.workspace_id is None or self.services is None or category_id is None:
+            return
+        current = self.services.categories.get(self.workspace_id, category_id)
+        if current is None:
+            return
+        color, ok = QInputDialog.getItem(self, "更换颜色", "颜色", list(PRESET_COLORS), 0, False)
+        if not ok:
+            return
+        try:
+            self.services.categories.recolor(self.workspace_id, category_id, color)
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法更换颜色", str(exc))
+            return
+        self._reload_categories()
+        self._notify_changed()
+
+    def _delete_category(self) -> None:
+        category_id = self._selected_category_id()
+        if self.workspace_id is None or self.services is None or category_id is None:
+            return
+        try:
+            self.services.categories.delete(self.workspace_id, category_id)
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法删除类别", str(exc))
+            return
+        self._reload_categories()
+        self._notify_changed()
 
     def _require_workspace(self) -> int | None:
         if self.workspace_id is None:
@@ -210,40 +418,33 @@ class UsersPage(QWidget):
         self.workspaces = workspaces
         heading = QLabel("用户")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["ID", "邮箱", "显示名", "角色", "工作区"])
-        self.email = QLineEdit()
-        self.password = QLineEdit()
-        self.password.setEchoMode(QLineEdit.EchoMode.Password)
-        self.display_name = QLineEdit()
-        self.role = QComboBox()
-        self.role.addItems(["user", "admin"])
-        self.workspace = QComboBox()
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(["ID", "邮箱", "显示名", "角色", "工作区", "密码状态"])
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         create = QPushButton("创建用户")
         create.clicked.connect(self._create)
+        edit = QPushButton("编辑")
+        edit.setObjectName("SecondaryButton")
+        edit.clicked.connect(self._edit)
+        reset = QPushButton("重置密码")
+        reset.setObjectName("SecondaryButton")
+        reset.clicked.connect(self._reset)
         delete = QPushButton("删除所选用户")
         delete.setObjectName("SecondaryButton")
         delete.clicked.connect(self._delete)
-        form = QFormLayout()
-        form.addRow("邮箱", self.email)
-        form.addRow("密码", self.password)
-        form.addRow("显示名", self.display_name)
-        form.addRow("角色", self.role)
-        form.addRow("工作区", self.workspace)
         buttons = QHBoxLayout()
         buttons.addWidget(create)
+        buttons.addWidget(edit)
+        buttons.addWidget(reset)
         buttons.addWidget(delete)
+        buttons.addStretch()
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
-        layout.addWidget(self.table)
-        layout.addLayout(form)
         layout.addLayout(buttons)
+        layout.addWidget(self.table)
 
     def reload(self) -> None:
-        self.workspace.clear()
-        self.workspace.addItem("（无）", None)
-        for row in self.workspaces.list_all():
-            self.workspace.addItem(row["name"], row["id"])
         records = self.users.list_all()
         self.table.setRowCount(len(records))
         for index, row in enumerate(records):
@@ -253,36 +454,50 @@ class UsersPage(QWidget):
                 row["display_name"],
                 row["role"],
                 row.get("workspace_name") or "",
+                "待修改" if row.get("must_rotate_password") else "正常",
             ]
             for column, value in enumerate(values):
-                self.table.setItem(index, column, QTableWidgetItem(value))
+                item = QTableWidgetItem(value)
+                item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
+                self.table.setItem(index, column, item)
+
+    def _selected_user(self) -> dict | None:
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        item = self.table.item(row, 0)
+        if item is None:
+            return None
+        return self.users.get(int(item.data(Qt.ItemDataRole.UserRole)))
 
     def _create(self) -> None:
-        session = self.auth.session
-        if session is None:
+        dialog = CreateUserDialog(self.auth, self.workspaces, parent=self)
+        dialog.exec()
+        self.reload()
+
+    def _edit(self) -> None:
+        user = self._selected_user()
+        if user is None:
             return
-        try:
-            self.auth.create_user_record(
-                actor=session,
-                email=self.email.text(),
-                password=self.password.text(),
-                display_name=self.display_name.text(),
-                role=self.role.currentText(),
-                workspace_id=self.workspace.currentData(),
-            )
-        except AuthError as exc:
-            QMessageBox.warning(self, "无法创建用户", str(exc))
+        dialog = EditUserDialog(self.auth, self.workspaces, user, parent=self)
+        dialog.exec()
+        self.reload()
+
+    def _reset(self) -> None:
+        user = self._selected_user()
+        if user is None:
             return
+        dialog = ResetPasswordDialog(self.auth, user, parent=self)
+        dialog.exec()
         self.reload()
 
     def _delete(self) -> None:
         session = self.auth.session
-        row = self.table.currentRow()
-        if session is None or row < 0:
+        user = self._selected_user()
+        if session is None or user is None:
             return
-        user_id = int(self.table.item(row, 0).text())
         try:
-            self.auth.delete_user(session, user_id)
+            self.auth.delete_user(session, int(user["id"]))
         except AuthError as exc:
             QMessageBox.warning(self, "无法删除用户", str(exc))
             return
@@ -290,38 +505,68 @@ class UsersPage(QWidget):
 
 
 class WorkspacesPage(QWidget):
+    workspaceChosen = Signal()
+
     def __init__(self, auth: AuthService, workspaces: WorkspaceRepository, parent=None):
         super().__init__(parent)
         self.auth = auth
         self.workspaces = workspaces
         heading = QLabel("工作区")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        self.hint = QLabel("")
+        self.hint.setObjectName("Muted")
+        self.hint.setWordWrap(True)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["ID", "名称", "成员数"])
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.name = QLineEdit()
         create = QPushButton("创建工作区")
         create.clicked.connect(self._create)
+        rename = QPushButton("重命名")
+        rename.setObjectName("SecondaryButton")
+        rename.clicked.connect(self._rename)
+        assign = QPushButton("设为我的工作区")
+        assign.clicked.connect(self._assign)
         delete = QPushButton("删除所选工作区")
         delete.setObjectName("SecondaryButton")
         delete.clicked.connect(self._delete)
-        form = QFormLayout()
-        form.addRow("名称", self.name)
+        form = QHBoxLayout()
+        form.addWidget(self.name, 1)
+        form.addWidget(create)
         buttons = QHBoxLayout()
-        buttons.addWidget(create)
+        buttons.addWidget(rename)
+        buttons.addWidget(assign)
         buttons.addWidget(delete)
+        buttons.addStretch()
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
-        layout.addWidget(self.table)
+        layout.addWidget(self.hint)
         layout.addLayout(form)
         layout.addLayout(buttons)
+        layout.addWidget(self.table)
 
     def reload(self) -> None:
+        session = self.auth.session
+        if session and session.workspace_id is None:
+            self.hint.setText("当前管理员还没有工作区。创建后点「设为我的工作区」。")
+        else:
+            self.hint.setText("一个工作区里可以有多名用户。普通用户必须属于一个工作区。")
         records = self.workspaces.list_all()
         self.table.setRowCount(len(records))
         for index, row in enumerate(records):
-            self.table.setItem(index, 0, QTableWidgetItem(str(row["id"])))
+            id_item = QTableWidgetItem(str(row["id"]))
+            id_item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
+            self.table.setItem(index, 0, id_item)
             self.table.setItem(index, 1, QTableWidgetItem(row["name"]))
             self.table.setItem(index, 2, QTableWidgetItem(str(row["member_count"])))
+
+    def _selected_id(self) -> int | None:
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        item = self.table.item(row, 0)
+        return int(item.data(Qt.ItemDataRole.UserRole)) if item else None
 
     def _create(self) -> None:
         session = self.auth.session
@@ -335,15 +580,49 @@ class WorkspacesPage(QWidget):
         self.name.clear()
         self.reload()
 
+    def _rename(self) -> None:
+        session = self.auth.session
+        workspace_id = self._selected_id()
+        if session is None or workspace_id is None:
+            return
+        current = self.workspaces.get(workspace_id)
+        if current is None:
+            return
+        name, ok = QInputDialog.getText(self, "重命名工作区", "名称", text=current["name"])
+        if not ok:
+            return
+        try:
+            self.auth.rename_workspace(session, workspace_id, name)
+        except (AuthError, ValueError) as exc:
+            QMessageBox.warning(self, "无法重命名", str(exc))
+            return
+        self.reload()
+        self.workspaceChosen.emit()
+
+    def _assign(self) -> None:
+        session = self.auth.session
+        workspace_id = self._selected_id()
+        if session is None or workspace_id is None:
+            return
+        try:
+            self.auth.update_user(session, session.user_id, {"workspace_id": workspace_id})
+        except AuthError as exc:
+            QMessageBox.warning(self, "无法切换工作区", str(exc))
+            return
+        self.workspaceChosen.emit()
+
     def _delete(self) -> None:
         session = self.auth.session
-        row = self.table.currentRow()
-        if session is None or row < 0:
+        workspace_id = self._selected_id()
+        if session is None or workspace_id is None:
             return
-        workspace_id = int(self.table.item(row, 0).text())
+        confirm = QMessageBox.question(self, "删除工作区", "删除工作区会清除其中的业务数据和本地附件，确认？")
+        if confirm != QMessageBox.StandardButton.Yes:
+            return
         try:
             self.auth.delete_workspace(session, workspace_id)
         except (AuthError, ValueError) as exc:
             QMessageBox.warning(self, "无法删除工作区", str(exc))
             return
         self.reload()
+        self.workspaceChosen.emit()

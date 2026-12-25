@@ -18,6 +18,7 @@ from pmdesktop.domain import PROJECT_STATUS_LABELS
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.project_dialog import ProjectDialog
+from pmdesktop.ui.export_excel import export_project_excel
 
 
 class ProjectsPage(QWidget):
@@ -46,6 +47,9 @@ class ProjectsPage(QWidget):
         gantt = QPushButton("甘特图")
         gantt.setObjectName("SecondaryButton")
         gantt.clicked.connect(self._open_gantt)
+        export_btn = QPushButton("导出 Excel")
+        export_btn.setObjectName("SecondaryButton")
+        export_btn.clicked.connect(self._export_excel)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(create)
@@ -53,6 +57,7 @@ class ProjectsPage(QWidget):
         toolbar.addWidget(delete)
         toolbar.addWidget(open_tasks)
         toolbar.addWidget(gantt)
+        toolbar.addWidget(export_btn)
         toolbar.addStretch()
 
         self.table = QTableWidget(0, 6)
@@ -165,6 +170,9 @@ class ProjectsPage(QWidget):
         project_id = self.selected_project_id()
         if project_id is not None:
             self.openGantt.emit(project_id)
+
+    def _export_excel(self) -> None:
+        export_project_excel(self, self.services, self.workspace_id, self.selected_project_id())
 
 
 def _qcolor(value: str):

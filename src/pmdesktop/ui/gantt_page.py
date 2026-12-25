@@ -1,0 +1,492 @@
+"""Native Gantt chart: task tree synced with a QGraphicsView timeline."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QStandardItem, QStandardItemModel
+from PySide6.QtWidgets import (
+    QComboBox,
+    QGraphicsItem,
+    QGraphicsScene,
+    QGraphicsView,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QTreeView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from pmdesktop.domain import TASK_STATUS_COLORS, TASK_STATUS_LABELS
+from pmdesktop.services.errors import DomainError
+from pmdesktop.services.gantt import (
+    HEADER_HEIGHT,
+    ROW_HEIGHT,
+    apply_drag,
+    parse_iso,
+    px_per_day,
+    tasks_on_day,
+)
+from pmdesktop.services.workspace import WorkspaceServices
+from pmdesktop.ui.dialogs.task_dialog import TaskDialog
+from pmdesktop.ui.export_excel import export_project_excel
+from pmdesktop.util import today_local
+
+ZOOM_LABELS = (("day", "日"), ("week", "周"), ("month", "月"))
+
+
+class _GanttView(QGraphicsView):
+    def __init__(self, scene: QGraphicsScene, page: "GanttPage"):
+        super().__init__(scene)
+        self.page = page
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self.page.zoom == "month":
+            item = self.itemAt(event.pos())
+            if item is not None:
+                task_id = item.data(0)
+                if task_id:
+                    self.page.open_task(int(task_id))
+                    return
+        super().mousePressEvent(event)
+
+
+class TaskBarItem(QGraphicsItem):
+    def __init__(self, geom: dict, page: "GanttPage"):
+        super().__init__()
+        self.geom = geom
+        self.page = page
+        self.setAcceptHoverEvents(True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self._mode: str | None = None
+        self._origin_x = 0.0
+        self._origin_geom = dict(geom)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        if self.geom.get("milestone"):
+            size = 10
+            cx = self.geom["x"] + self.geom["width"] / 2
+            cy = self.geom["y"] + self.geom["height"] / 2
+            return QRectF(cx - size - 2, cy - size - 2, size * 2 + 4, size * 2 + 4)
+        return QRectF(self.geom["x"], self.geom["y"], self.geom["width"], self.geom["height"])
+
+    def paint(self, painter: QPainter, option, widget=None) -> None:  # noqa: N802
+        del option, widget
+        color = QColor(TASK_STATUS_COLORS.get(self.geom.get("status"), "#8e8e93"))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.geom.get("milestone"):
+            size = 9
+            cx = self.geom["x"] + max(self.geom["width"], 12) / 2
+            cy = self.geom["y"] + self.geom["height"] / 2
+            painter.setBrush(QBrush(color))
+            painter.setPen(QPen(color.darker(120), 1))
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(cx, cy - size),
+                        QPointF(cx + size, cy),
+                        QPointF(cx, cy + size),
+                        QPointF(cx - size, cy),
+                    ]
+                )
+            )
+            return
+        rect = QRectF(self.geom["x"], self.geom["y"], self.geom["width"], self.geom["height"])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(color.lighter(130)))
+        painter.drawRoundedRect(rect, 4, 4)
+        progress = max(0, min(100, int(self.geom.get("progress") or 0)))
+        if progress:
+            fill = QRectF(rect)
+            fill.setWidth(rect.width() * progress / 100)
+            painter.setBrush(QBrush(color))
+            painter.drawRoundedRect(fill, 4, 4)
+        painter.setPen(QPen(QColor("#ffffff")))
+        painter.drawText(rect.adjusted(6, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, self.geom.get("name") or "")
+
+    def hoverMoveEvent(self, event) -> None:  # noqa: N802
+        if self.geom.get("milestone"):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            return
+        x = event.pos().x()
+        if abs(x - self.geom["x"]) <= 6 or abs(x - (self.geom["x"] + self.geom["width"])) <= 6:
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        else:
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._origin_x = event.scenePos().x()
+        self._origin_geom = dict(self.geom)
+        x = event.pos().x()
+        if self.geom.get("milestone"):
+            self._mode = "click"
+        elif abs(x - self.geom["x"]) <= 6:
+            self._mode = "start"
+        elif abs(x - (self.geom["x"] + self.geom["width"])) <= 6:
+            self._mode = "end"
+        else:
+            self._mode = "move"
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._mode in (None, "click"):
+            return
+        delta_px = event.scenePos().x() - self._origin_x
+        day_px = max(self.page.day_px, 1)
+        delta_days = int(round(delta_px / day_px))
+        start = parse_iso(self._origin_geom["start"])
+        end = parse_iso(self._origin_geom["end"])
+        if start is None or end is None:
+            return
+        new_start, new_end = apply_drag(start, end, self._mode, delta_days)
+        range_start = parse_iso(self.page.layout_data.get("range_start"))
+        if range_start is None:
+            return
+        self.geom["start"] = new_start.isoformat()
+        self.geom["end"] = new_end.isoformat()
+        self.geom["x"] = (new_start - range_start).days * day_px + 2
+        self.geom["width"] = max(((new_end - new_start).days + 1) * day_px - 4, 8)
+        self.prepareGeometryChange()
+        self.update()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        moved = abs(event.scenePos().x() - self._origin_x) > 3
+        mode = self._mode
+        self._mode = None
+        if mode == "click" or not moved:
+            self.page.open_task(int(self.geom["task_id"]))
+            return
+        self.page.persist_bar(self.geom)
+
+
+class GanttPage(QWidget):
+    dataChanged = Signal()
+
+    def __init__(self, services: WorkspaceServices, parent=None):
+        super().__init__(parent)
+        self.services = services
+        self.workspace_id: int | None = None
+        self.project_id: int | None = None
+        self.zoom = "day"
+        self.cursor = today_local()
+        self.layout_data: dict = {}
+        self.day_px = px_per_day("day")
+        self._syncing = False
+
+        heading = QLabel("甘特图")
+        heading.setObjectName("PageTitle")
+        self.project_combo = QComboBox()
+        self.project_combo.currentIndexChanged.connect(self._project_changed)
+        self.zoom_buttons: dict[str, QPushButton] = {}
+        zoom_row = QHBoxLayout()
+        for key, label in ZOOM_LABELS:
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setObjectName("SecondaryButton")
+            button.clicked.connect(lambda _checked=False, mode=key: self.set_zoom(mode))
+            self.zoom_buttons[key] = button
+            zoom_row.addWidget(button)
+        prev_btn = QPushButton("上一页")
+        prev_btn.setObjectName("SecondaryButton")
+        prev_btn.clicked.connect(self._prev)
+        next_btn = QPushButton("下一页")
+        next_btn.setObjectName("SecondaryButton")
+        next_btn.clicked.connect(self._next)
+        today_btn = QPushButton("今天")
+        today_btn.setObjectName("SecondaryButton")
+        today_btn.clicked.connect(self._today)
+        export_btn = QPushButton("导出 Excel")
+        export_btn.clicked.connect(self._export)
+        self.range_label = QLabel()
+        self.range_label.setObjectName("Muted")
+
+        toolbar = QHBoxLayout()
+        toolbar.addWidget(QLabel("项目"))
+        toolbar.addWidget(self.project_combo, 1)
+        toolbar.addLayout(zoom_row)
+        toolbar.addWidget(prev_btn)
+        toolbar.addWidget(next_btn)
+        toolbar.addWidget(today_btn)
+        toolbar.addWidget(export_btn)
+
+        self.model = QStandardItemModel(0, 2)
+        self.model.setHorizontalHeaderLabels(["任务", "状态"])
+        self.tree = QTreeView()
+        self.tree.setModel(self.model)
+        self.tree.setUniformRowHeights(True)
+        self.tree.setRootIsDecorated(True)
+        self.tree.clicked.connect(self._tree_clicked)
+        self.tree.setHeaderHidden(False)
+
+        self.scene = QGraphicsScene(self)
+        self.view = _GanttView(self.scene, self)
+        self.view.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.view.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.view.setDragMode(QGraphicsView.DragMode.NoDrag)
+
+        splitter = QSplitter()
+        splitter.addWidget(self.tree)
+        splitter.addWidget(self.view)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([280, 800])
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(heading)
+        layout.addLayout(toolbar)
+        layout.addWidget(self.range_label)
+        layout.addWidget(splitter, 1)
+
+        self.tree.verticalScrollBar().valueChanged.connect(self._sync_from_tree)
+        self.view.verticalScrollBar().valueChanged.connect(self._sync_from_view)
+        self.set_zoom("day")
+
+    def reload(self, workspace_id: int | None, project_id: int | None = None) -> None:
+        self.workspace_id = workspace_id
+        preferred = project_id if project_id is not None else self.project_id
+        self.project_combo.blockSignals(True)
+        self.project_combo.clear()
+        if workspace_id is not None:
+            for project in self.services.projects.list(workspace_id):
+                self.project_combo.addItem(project["name"], project["id"])
+        if preferred is not None:
+            index = self.project_combo.findData(preferred)
+            if index >= 0:
+                self.project_combo.setCurrentIndex(index)
+        self.project_combo.blockSignals(False)
+        self.project_id = self.project_combo.currentData()
+        self._rebuild()
+
+    def select_project(self, project_id: int) -> None:
+        self.reload(self.workspace_id, project_id)
+
+    def set_zoom(self, zoom: str) -> None:
+        self.zoom = zoom if zoom in {"day", "week", "month"} else "day"
+        for key, button in self.zoom_buttons.items():
+            button.setChecked(key == self.zoom)
+        self.day_px = px_per_day(self.zoom)
+        self._rebuild()
+
+    def open_task(self, task_id: int) -> None:
+        if self.workspace_id is None:
+            return
+        task = self.services.tasks.get(self.workspace_id, task_id)
+        if task is None:
+            return
+        dialog = TaskDialog(
+            services=self.services,
+            workspace_id=self.workspace_id,
+            project_id=int(task["project_id"]),
+            task=task,
+            parent=self,
+        )
+        dialog.exec()
+        self._rebuild()
+        self.dataChanged.emit()
+
+    def persist_bar(self, geom: dict) -> None:
+        if self.workspace_id is None:
+            return
+        try:
+            self.services.gantt.reschedule(
+                self.workspace_id,
+                int(geom["task_id"]),
+                geom["start"],
+                geom["end"],
+            )
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法调整日期", str(exc))
+        self._rebuild()
+        self.dataChanged.emit()
+
+    def _project_changed(self) -> None:
+        self.project_id = self.project_combo.currentData()
+        self._rebuild()
+
+    def _prev(self) -> None:
+        from pmdesktop.services.gantt import shift_cursor
+
+        self.cursor = shift_cursor(self.zoom, self.cursor, -1)
+        self._rebuild()
+
+    def _next(self) -> None:
+        from pmdesktop.services.gantt import shift_cursor
+
+        self.cursor = shift_cursor(self.zoom, self.cursor, 1)
+        self._rebuild()
+
+    def _today(self) -> None:
+        self.cursor = today_local()
+        self._rebuild()
+
+    def _export(self) -> None:
+        export_project_excel(self, self.services, self.workspace_id, self.project_id)
+
+    def _tree_clicked(self, index) -> None:
+        item = self.model.itemFromIndex(index.siblingAtColumn(0))
+        if item is None:
+            return
+        task_id = item.data(Qt.ItemDataRole.UserRole)
+        if task_id is not None:
+            self.open_task(int(task_id))
+
+    def _rebuild(self) -> None:
+        self.model.removeRows(0, self.model.rowCount())
+        self.scene.clear()
+        if self.workspace_id is None or self.project_id is None:
+            self.range_label.setText("请选择项目")
+            return
+        try:
+            layout = self.services.gantt.layout(
+                self.workspace_id,
+                int(self.project_id),
+                zoom=self.zoom,
+                cursor=self.cursor,
+                today=today_local(),
+            )
+        except DomainError as exc:
+            self.range_label.setText(str(exc))
+            return
+        self.layout_data = layout
+        self.range_label.setText(f"{layout['range_start']} → {layout['range_end']}")
+        self._fill_tree(layout["tasks"])
+        if self.zoom == "month":
+            self._draw_month(layout)
+        else:
+            self._draw_timeline(layout)
+
+    def _fill_tree(self, tasks: list[dict]) -> None:
+        nodes: dict[int, QStandardItem] = {}
+        for task in tasks:
+            name = QStandardItem(task["name"])
+            name.setData(int(task["id"]), Qt.ItemDataRole.UserRole)
+            name.setEditable(False)
+            status = QStandardItem(TASK_STATUS_LABELS.get(task.get("status"), task.get("status") or ""))
+            status.setEditable(False)
+            status.setForeground(QColor(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")))
+            parent_id = task.get("parent_id")
+            if parent_id and int(parent_id) in nodes:
+                nodes[int(parent_id)].appendRow([name, status])
+            else:
+                self.model.appendRow([name, status])
+            nodes[int(task["id"])] = name
+        self.tree.expandAll()
+        self.tree.resizeColumnToContents(0)
+
+    def _draw_timeline(self, layout: dict) -> None:
+        width = max(layout["scene_width"], 400)
+        height = max(layout["scene_height"], 200)
+        self.scene.setSceneRect(0, 0, width, height)
+        range_start = parse_iso(layout["range_start"])
+        range_end = parse_iso(layout["range_end"])
+        if range_start is None or range_end is None:
+            return
+        day_px = layout["px_per_day"]
+        days = (range_end - range_start).days + 1
+        header_brush = QBrush(QColor("#f5f5f7"))
+        self.scene.addRect(0, 0, width, HEADER_HEIGHT, QPen(Qt.PenStyle.NoPen), header_brush)
+        for offset in range(days):
+            day = date.fromordinal(range_start.toordinal() + offset)
+            x = offset * day_px
+            if self.zoom == "week" and day.weekday() != 0 and offset != 0:
+                pen = QPen(QColor("#e8e8ed"))
+            else:
+                pen = QPen(QColor("#d2d2d7"))
+            self.scene.addLine(x, 0, x, height, pen)
+            label = day.strftime("%m-%d") if self.zoom == "day" or day.weekday() == 0 else ""
+            if self.zoom == "week" and day.weekday() == 0:
+                label = day.strftime("%m-%d")
+            if label:
+                text = self.scene.addText(label)
+                text.setPos(x + 2, 10)
+        for index in range(layout["row_count"] + 1):
+            y = HEADER_HEIGHT + index * ROW_HEIGHT
+            self.scene.addLine(0, y, width, y, QPen(QColor("#ececf0")))
+        if layout.get("today_x") is not None:
+            today_x = float(layout["today_x"])
+            self.scene.addLine(today_x, 0, today_x, height, QPen(QColor("#ff3b30"), 2))
+        for geom in layout["bars"]:
+            self.scene.addItem(TaskBarItem(geom, self))
+        for arrow in layout["arrows"]:
+            points = arrow["points"]
+            pen = QPen(QColor("#8e8e93"), 1.4)
+            for start, end in zip(points, points[1:]):
+                self.scene.addLine(start[0], start[1], end[0], end[1], pen)
+            if len(points) >= 2:
+                self._draw_arrow_head(points[-2], points[-1])
+
+    def _draw_month(self, layout: dict) -> None:
+        cell_w = 110
+        cell_h = 84
+        width = cell_w * 7
+        height = HEADER_HEIGHT + cell_h * 6
+        self.scene.setSceneRect(0, 0, width, height)
+        weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+        for index, label in enumerate(weekdays):
+            text = self.scene.addText(label)
+            text.setPos(index * cell_w + 8, 10)
+        today = today_local()
+        for index, cell in enumerate(layout.get("month_cells") or []):
+            row, column = divmod(index, 7)
+            x = column * cell_w
+            y = HEADER_HEIGHT + row * cell_h
+            fill = QColor("#fff5f5") if cell.get("is_today") else QColor("#ffffff")
+            if not cell.get("in_month"):
+                fill = QColor("#f5f5f7")
+            self.scene.addRect(x, y, cell_w, cell_h, QPen(QColor("#d2d2d7")), QBrush(fill))
+            day_text = self.scene.addText(str(cell.get("day")))
+            day_text.setPos(x + 6, y + 4)
+            if cell.get("is_today"):
+                self.scene.addLine(x + cell_w - 2, y, x + cell_w - 2, y + cell_h, QPen(QColor("#ff3b30"), 2))
+            day = parse_iso(cell.get("date"))
+            if day is None or not cell.get("in_month"):
+                continue
+            chips = tasks_on_day(layout["tasks"], day)[:3]
+            for chip_index, task in enumerate(chips):
+                chip = self.scene.addRect(
+                    x + 4,
+                    y + 24 + chip_index * 18,
+                    cell_w - 8,
+                    16,
+                    QPen(Qt.PenStyle.NoPen),
+                    QBrush(QColor(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93"))),
+                )
+                chip.setData(0, int(task["id"]))
+                chip.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+                label = self.scene.addText(str(task.get("name") or "")[:10])
+                label.setDefaultTextColor(QColor("#ffffff"))
+                label.setPos(x + 6, y + 20 + chip_index * 18)
+                label.setData(0, int(task["id"]))
+
+    def _draw_arrow_head(self, start: tuple[float, float], end: tuple[float, float]) -> None:
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        length = max((dx * dx + dy * dy) ** 0.5, 1)
+        ux, uy = dx / length, dy / length
+        size = 7
+        left = QPointF(end[0] - ux * size - uy * size * 0.6, end[1] - uy * size + ux * size * 0.6)
+        right = QPointF(end[0] - ux * size + uy * size * 0.6, end[1] - uy * size - ux * size * 0.6)
+        self.scene.addPolygon(
+            QPolygonF([QPointF(end[0], end[1]), left, right]),
+            QPen(QColor("#8e8e93")),
+            QBrush(QColor("#8e8e93")),
+        )
+
+    def _sync_from_tree(self, value: int) -> None:
+        if self._syncing:
+            return
+        self._syncing = True
+        self.view.verticalScrollBar().setValue(value)
+        self._syncing = False
+
+    def _sync_from_view(self, value: int) -> None:
+        if self._syncing:
+            return
+        self._syncing = True
+        self.tree.verticalScrollBar().setValue(value)
+        self._syncing = False

@@ -40,8 +40,8 @@ def bootstrap(data_dir: str | None = None) -> AppContext:
     apply_migrations(db)
     users = UserRepository(db)
     workspaces = WorkspaceRepository(db)
-    auth = AuthService(users, workspaces)
     attachments = AttachmentManager(db, paths.blobs_dir)
+    auth = AuthService(users, workspaces, attachments)
     backup = BackupService(db, paths, attachments)
     return AppContext(
         paths=paths,
