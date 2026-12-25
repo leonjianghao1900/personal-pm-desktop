@@ -263,6 +263,70 @@ class DependencyRepository(WorkspaceScopedRepository):
 class CostCategoryRepository(WorkspaceScopedRepository):
     table = "cost_categories"
 
+    def list_ordered(self, workspace_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT * FROM cost_categories
+            WHERE workspace_id = ?
+            ORDER BY sort_order, id
+            """,
+            (workspace_id,),
+        )
+
+    def get_by_name(self, workspace_id: int, name: str) -> dict | None:
+        return self.db.fetch_one(
+            "SELECT * FROM cost_categories WHERE workspace_id = ? AND name = ?",
+            (workspace_id, name),
+        )
+
+    def create(self, workspace_id: int, name: str, color: str = "#8e8e93", **fields) -> dict:
+        cursor = self.db.execute(
+            """
+            INSERT INTO cost_categories (workspace_id, name, color, is_builtin, sort_order)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                workspace_id,
+                name.strip(),
+                color,
+                int(fields.get("is_builtin") or 0),
+                int(fields.get("sort_order") or 0),
+            ),
+        )
+        self.db.commit()
+        created = self.get(workspace_id, int(cursor.lastrowid))
+        assert created is not None
+        return created
+
+    def update(self, workspace_id: int, category_id: int, fields: dict) -> dict | None:
+        current = self.get(workspace_id, category_id)
+        if current is None:
+            return None
+        allowed = ("name", "color", "sort_order")
+        values = {key: fields[key] for key in allowed if key in fields}
+        if not values:
+            return current
+        assignments = ", ".join(f"{key} = ?" for key in values)
+        self.db.execute(
+            f"UPDATE cost_categories SET {assignments} WHERE id = ? AND workspace_id = ?",
+            list(values.values()) + [category_id, workspace_id],
+        )
+        self.db.commit()
+        return self.get(workspace_id, category_id)
+
+    def usage_count(self, workspace_id: int, name: str) -> int:
+        row = self.db.fetch_one(
+            "SELECT COUNT(*) AS n FROM costs WHERE workspace_id = ? AND category = ?",
+            (workspace_id, name),
+        )
+        return int(row["n"]) if row else 0
+
+    def rename_costs(self, workspace_id: int, old_name: str, new_name: str) -> None:
+        self.db.execute(
+            "UPDATE costs SET category = ? WHERE workspace_id = ? AND category = ?",
+            (new_name, workspace_id, old_name),
+        )
+
 
 class CostRepository(WorkspaceScopedRepository):
     table = "costs"
@@ -280,7 +344,7 @@ class CostRepository(WorkspaceScopedRepository):
                 project_id,
                 fields.get("task_id"),
                 name.strip(),
-                fields.get("category") or "other",
+                fields.get("category") or "其他",
                 amount,
                 fields.get("description"),
                 spent_at,
@@ -291,6 +355,57 @@ class CostRepository(WorkspaceScopedRepository):
         created = self.get(workspace_id, int(cursor.lastrowid))
         assert created is not None
         return created
+
+    def update(self, workspace_id: int, cost_id: int, fields: dict) -> dict | None:
+        current = self.get(workspace_id, cost_id)
+        if current is None:
+            return None
+        allowed = ("project_id", "task_id", "name", "category", "amount", "description", "spent_at")
+        values = {key: fields[key] for key in allowed if key in fields}
+        if not values:
+            return current
+        assignments = ", ".join(f"{key} = ?" for key in values)
+        self.db.execute(
+            f"UPDATE costs SET {assignments} WHERE id = ? AND workspace_id = ?",
+            list(values.values()) + [cost_id, workspace_id],
+        )
+        self.db.commit()
+        return self.get(workspace_id, cost_id)
+
+    def list_filtered(self, workspace_id: int, project_id: int | None = None) -> list[dict]:
+        if project_id is None:
+            return self.db.fetch_all(
+                """
+                SELECT c.*, p.name AS project_name, t.name AS task_name
+                FROM costs c
+                JOIN projects p ON p.id = c.project_id AND p.workspace_id = c.workspace_id
+                LEFT JOIN tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+                WHERE c.workspace_id = ?
+                ORDER BY c.spent_at DESC, c.id DESC
+                """,
+                (workspace_id,),
+            )
+        return self.db.fetch_all(
+            """
+            SELECT c.*, p.name AS project_name, t.name AS task_name
+            FROM costs c
+            JOIN projects p ON p.id = c.project_id AND p.workspace_id = c.workspace_id
+            LEFT JOIN tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+            WHERE c.workspace_id = ? AND c.project_id = ?
+            ORDER BY c.spent_at DESC, c.id DESC
+            """,
+            (workspace_id, project_id),
+        )
+
+    def list_for_project(self, workspace_id: int, project_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT * FROM costs
+            WHERE workspace_id = ? AND project_id = ?
+            ORDER BY spent_at, id
+            """,
+            (workspace_id, project_id),
+        )
 
 
 class InboxRepository(WorkspaceScopedRepository):
@@ -383,3 +498,10 @@ class AttachmentRepository(WorkspaceScopedRepository):
             """,
             (workspace_id, entity_type, entity_id),
         )
+
+    def list_stored_paths(self, workspace_id: int) -> list[str]:
+        rows = self.db.fetch_all(
+            "SELECT stored_path FROM attachments WHERE workspace_id = ? ORDER BY id",
+            (workspace_id,),
+        )
+        return [row["stored_path"] for row in rows]

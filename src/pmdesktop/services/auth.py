@@ -87,9 +87,10 @@ def _session_from_user(user: dict) -> Session:
 
 
 class AuthService:
-    def __init__(self, users: UserRepository, workspaces: WorkspaceRepository):
+    def __init__(self, users: UserRepository, workspaces: WorkspaceRepository, attachments=None):
         self.users = users
         self.workspaces = workspaces
+        self.attachments = attachments
         self.session: Session | None = None
 
     def needs_initial_setup(self) -> bool:
@@ -213,13 +214,45 @@ class AuthService:
         assert refreshed is not None
         return refreshed
 
+    def verify_current_password(self, password: str) -> bool:
+        if self.session is None:
+            return False
+        row = self.users.get_auth_row(self.session.email)
+        return bool(row and verify_password(password, row["password_hash"]))
+
     def create_workspace(self, actor: Session, name: str) -> dict:
         self._require_admin(actor)
         return self.workspaces.create(name)
 
+    def rename_workspace(self, actor: Session, workspace_id: int, name: str) -> dict:
+        self._require_admin(actor)
+        renamed = self.workspaces.rename(workspace_id, name)
+        if renamed is None:
+            raise AuthError("工作区不存在")
+        if self.session and self.session.workspace_id == workspace_id:
+            self.refresh_session()
+        return renamed
+
     def delete_workspace(self, actor: Session, workspace_id: int) -> None:
         self._require_admin(actor)
+        stored_paths: list[str] = []
+        if self.attachments is not None:
+            stored_paths = self.attachments.repo.list_stored_paths(workspace_id)
         self.workspaces.delete(workspace_id)
+        if self.attachments is not None:
+            self.attachments.delete_workspace_blobs(workspace_id, stored_paths)
+            workspace_dir = self.attachments.blobs_dir / "ws" / str(int(workspace_id))
+            if workspace_dir.is_dir():
+                for leftover in workspace_dir.rglob("*"):
+                    if leftover.is_file():
+                        leftover.unlink()
+                for leftover in sorted(workspace_dir.rglob("*"), reverse=True):
+                    if leftover.is_dir():
+                        leftover.rmdir()
+                try:
+                    workspace_dir.rmdir()
+                except OSError:
+                    pass
 
     def _create_user(
         self,
