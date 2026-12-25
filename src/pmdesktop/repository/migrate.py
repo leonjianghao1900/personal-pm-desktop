@@ -2,24 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from pmdesktop.platform.resources import migrations_dir
 from pmdesktop.repository.connection import Database
 
 SCHEMA_VERSION = 1
-
-
-def migrations_dir() -> Path:
-    here = Path(__file__).resolve()
-    candidates = [
-        here.parents[3] / "migrations",
-        here.parents[2] / "migrations",
-        Path.cwd() / "migrations",
-    ]
-    for candidate in candidates:
-        if (candidate / "0001_init.sql").is_file():
-            return candidate
-    raise FileNotFoundError("migrations/0001_init.sql not found")
 
 
 def current_schema_version(db: Database) -> int:
