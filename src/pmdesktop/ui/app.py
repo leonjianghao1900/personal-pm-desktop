@@ -79,6 +79,7 @@ def run_session(context: AppContext, app: QApplication) -> int:
         backup=context.backup,
         users=context.users,
         workspaces=context.workspaces,
+        attachments=context.attachments,
     )
     window.show()
     return app.exec()
@@ -122,6 +123,7 @@ def start_for_test(data_dir: str) -> tuple[QApplication, AppContext, MainWindow 
             backup=context.backup,
             users=context.users,
             workspaces=context.workspaces,
+            attachments=context.attachments,
         )
         window.show()
     return app, context, window

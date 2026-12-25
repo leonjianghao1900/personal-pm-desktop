@@ -19,6 +19,7 @@ from pmdesktop.repository.migrate import apply_migrations
 from pmdesktop.repository.users import UserRepository
 from pmdesktop.repository.workspaces import WorkspaceRepository
 from pmdesktop.services.auth import AuthService
+from pmdesktop.services.workspace import WorkspaceServices
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "contract"
 ADMIN_EMAIL = "admin@example.com"
@@ -55,6 +56,7 @@ def app_env(data_dir):
         "tasks": TaskRepository(db),
         "costs": CostRepository(db),
         "inbox": InboxRepository(db),
+        "services": WorkspaceServices(db, attachments),
     }
     yield env
     db.close()

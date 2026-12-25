@@ -78,6 +78,36 @@ class ProjectRepository(WorkspaceScopedRepository):
         assert created is not None
         return created
 
+    def update(self, workspace_id: int, project_id: int, fields: dict) -> dict | None:
+        current = self.get(workspace_id, project_id)
+        if current is None:
+            return None
+        allowed = ("name", "color", "description", "start_date", "end_date", "status")
+        values = {key: fields[key] for key in allowed if key in fields}
+        if not values:
+            return current
+        assignments = ", ".join(f"{key} = ?" for key in values)
+        params = list(values.values()) + [utcnow(), project_id, workspace_id]
+        self.db.execute(
+            f"UPDATE projects SET {assignments}, updated_at = ? WHERE id = ? AND workspace_id = ?",
+            params,
+        )
+        self.db.commit()
+        return self.get(workspace_id, project_id)
+
+    def list_with_task_counts(self, workspace_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT p.*,
+                   (SELECT COUNT(*) FROM tasks t
+                    WHERE t.workspace_id = p.workspace_id AND t.project_id = p.id) AS task_count
+            FROM projects p
+            WHERE p.workspace_id = ?
+            ORDER BY p.id
+            """,
+            (workspace_id,),
+        )
+
 
 class TaskRepository(WorkspaceScopedRepository):
     table = "tasks"
@@ -119,6 +149,60 @@ class TaskRepository(WorkspaceScopedRepository):
         assert created is not None
         return created
 
+    def update(self, workspace_id: int, task_id: int, fields: dict) -> dict | None:
+        current = self.get(workspace_id, task_id)
+        if current is None:
+            return None
+        allowed = (
+            "name",
+            "description",
+            "parent_id",
+            "status",
+            "priority",
+            "start_date",
+            "end_date",
+            "progress",
+            "sort_order",
+            "is_milestone",
+        )
+        values = {key: fields[key] for key in allowed if key in fields}
+        if not values:
+            return current
+        assignments = ", ".join(f"{key} = ?" for key in values)
+        params = list(values.values()) + [utcnow(), task_id, workspace_id]
+        self.db.execute(
+            f"UPDATE tasks SET {assignments}, updated_at = ? WHERE id = ? AND workspace_id = ?",
+            params,
+        )
+        self.db.commit()
+        return self.get(workspace_id, task_id)
+
+    def list_for_project(self, workspace_id: int, project_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT * FROM tasks
+            WHERE workspace_id = ? AND project_id = ?
+            ORDER BY sort_order, id
+            """,
+            (workspace_id, project_id),
+        )
+
+    def descendant_ids(self, workspace_id: int, task_id: int) -> list[int]:
+        rows = self.db.fetch_all(
+            """
+            WITH RECURSIVE sub(id) AS (
+              SELECT id FROM tasks WHERE workspace_id = ? AND id = ?
+              UNION ALL
+              SELECT t.id FROM tasks t
+              JOIN sub ON t.parent_id = sub.id
+              WHERE t.workspace_id = ?
+            )
+            SELECT id FROM sub
+            """,
+            (workspace_id, task_id, workspace_id),
+        )
+        return [int(row["id"]) for row in rows]
+
 
 class DependencyRepository(WorkspaceScopedRepository):
     table = "task_dependencies"
@@ -143,6 +227,37 @@ class DependencyRepository(WorkspaceScopedRepository):
         created = self.get(workspace_id, int(cursor.lastrowid))
         assert created is not None
         return created
+
+    def find_pair(self, workspace_id: int, predecessor_id: int, successor_id: int) -> dict | None:
+        return self.db.fetch_one(
+            """
+            SELECT * FROM task_dependencies
+            WHERE workspace_id = ? AND predecessor_id = ? AND successor_id = ?
+            """,
+            (workspace_id, predecessor_id, successor_id),
+        )
+
+    def list_for_project(self, workspace_id: int, project_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT d.*
+            FROM task_dependencies d
+            JOIN tasks t ON t.id = d.successor_id
+            WHERE d.workspace_id = ? AND t.project_id = ? AND t.workspace_id = ?
+            ORDER BY d.id
+            """,
+            (workspace_id, project_id, workspace_id),
+        )
+
+    def list_for_successor(self, workspace_id: int, successor_id: int) -> list[dict]:
+        return self.db.fetch_all(
+            """
+            SELECT * FROM task_dependencies
+            WHERE workspace_id = ? AND successor_id = ?
+            ORDER BY id
+            """,
+            (workspace_id, successor_id),
+        )
 
 
 class CostCategoryRepository(WorkspaceScopedRepository):
@@ -208,6 +323,52 @@ class InboxRepository(WorkspaceScopedRepository):
         created = self.get(workspace_id, int(cursor.lastrowid))
         assert created is not None
         return created
+
+    def update(self, workspace_id: int, item_id: int, fields: dict) -> dict | None:
+        current = self.get(workspace_id, item_id)
+        if current is None:
+            return None
+        allowed = (
+            "kind",
+            "title",
+            "notes",
+            "priority",
+            "due_at",
+            "project_id",
+            "promoted_task_id",
+            "status",
+            "completed_at",
+        )
+        values = {key: fields[key] for key in allowed if key in fields}
+        if not values:
+            return current
+        assignments = ", ".join(f"{key} = ?" for key in values)
+        params = list(values.values()) + [item_id, workspace_id]
+        self.db.execute(
+            f"UPDATE inbox_items SET {assignments} WHERE id = ? AND workspace_id = ?",
+            params,
+        )
+        self.db.commit()
+        return self.get(workspace_id, item_id)
+
+    def list_by_status(self, workspace_id: int, status: str | None = None) -> list[dict]:
+        if status:
+            return self.db.fetch_all(
+                """
+                SELECT * FROM inbox_items
+                WHERE workspace_id = ? AND status = ?
+                ORDER BY created_at DESC, id DESC
+                """,
+                (workspace_id, status),
+            )
+        return self.db.fetch_all(
+            """
+            SELECT * FROM inbox_items
+            WHERE workspace_id = ?
+            ORDER BY created_at DESC, id DESC
+            """,
+            (workspace_id,),
+        )
 
 
 class AttachmentRepository(WorkspaceScopedRepository):

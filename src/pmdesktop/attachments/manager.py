@@ -112,6 +112,40 @@ class AttachmentManager:
         except FileNotFoundError:
             pass
 
+    def list_for_entity(self, workspace_id: int, entity_type: str, entity_id: int) -> list[dict]:
+        return self.repo.list_for_entity(workspace_id, entity_type, entity_id)
+
+    def count_for_entity(self, workspace_id: int, entity_type: str, entity_id: int) -> int:
+        return len(self.list_for_entity(workspace_id, entity_type, entity_id))
+
+    def save_path(
+        self,
+        workspace_id: int,
+        entity_type: str,
+        entity_id: int,
+        source: str | Path,
+        mime: str | None = None,
+    ) -> dict:
+        path = Path(source)
+        if not path.is_file():
+            raise AttachmentError("附件文件不存在")
+        size = path.stat().st_size
+        if size > MAX_FILE_BYTES:
+            raise AttachmentError("单个附件不能超过 20MB")
+        return self.save(
+            workspace_id,
+            entity_type,
+            entity_id,
+            path.name,
+            path.read_bytes(),
+            mime=mime,
+        )
+
+    def delete_for_entities(self, workspace_id: int, entity_type: str, entity_ids: list[int]) -> None:
+        for entity_id in entity_ids:
+            for row in self.repo.list_for_entity(workspace_id, entity_type, int(entity_id)):
+                self.delete(workspace_id, int(row["id"]))
+
     def write_imported(self, workspace_id: int, stored_path: str, content: bytes) -> None:
         path = self.blob_path(workspace_id, stored_path)
         path.parent.mkdir(parents=True, exist_ok=True)
