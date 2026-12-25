@@ -1,13 +1,13 @@
-; Inno Setup 6 script for Personal PM Desktop (per-user, non-admin install).
-; Version is injected by CI: ISCC /DMyAppVersion=0.1.0 packaging\installer.iss
+; Inno Setup 6 script for 应龙桌面 (Yinglong) (per-user, non-admin install).
+; Version is injected by CI: ISCC /DMyAppVersion=1.0.0 packaging\installer.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "1.0.0"
 #endif
 
-#define MyAppName "Personal PM Desktop"
+#define MyAppName "应龙桌面 (Yinglong)"
 #define MyAppExeName "PersonalPMDesktop.exe"
-#define MyAppPublisher "Personal PM"
+#define MyAppPublisher "应龙（Yinglong）"
 #define MyAppId "{{8F3C2A71-6B4E-4D19-9C50-A1B2C3D4E5F6}}"
 
 [Setup]
@@ -31,6 +31,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartIfNeededByRun=no
 SetupLogging=yes
+SetupIconFile=icons\yinglong.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

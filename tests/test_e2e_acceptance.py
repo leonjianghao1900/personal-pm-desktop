@@ -297,7 +297,7 @@ def test_e2e_offline_desktop_lifecycle(tmp_path, monkeypatch):
             workspace_id=workspace_id,
         )
         full_zip = tmp_path / "full-instance.zip"
-        context.backup.export_full_instance(full_zip)
+        context.backup.export_full_instance(full_zip, actor=session)
         with zipfile.ZipFile(full_zip) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             dumped = json.dumps(manifest)
@@ -310,11 +310,17 @@ def test_e2e_offline_desktop_lifecycle(tmp_path, monkeypatch):
         other_dir = tmp_path / "restored"
         other = bootstrap(str(other_dir))
         try:
-            restored = other.backup.import_full_instance(full_zip)
+            restored = other.backup.import_full_instance(
+                full_zip,
+                admin_password="restored-admin-password",
+            )
             assert restored["users"] >= 2
             users = other.db.fetch_all("SELECT email, password_hash, must_rotate_password FROM users")
             assert {row["email"] for row in users} >= {"admin@example.com", "member@example.com"}
-            assert all(row["must_rotate_password"] == 1 for row in users)
+            member = next(row for row in users if row["email"] == "member@example.com")
+            admin = next(row for row in users if row["email"] == "admin@example.com")
+            assert member["must_rotate_password"] == 1
+            assert admin["must_rotate_password"] == 0
             restored_projects = other.db.fetch_all("SELECT name FROM projects")
             assert any(row["name"] == "Demo Project Alpha" for row in restored_projects)
         finally:

@@ -1,13 +1,17 @@
 > 🔗 **姊妹项目 / 双向互通说明**
-> 本仓库是 **personal-pm 的 Python 本地原生桌面版**（Windows / macOS，完全离线）。
-> 它与 Web 版 [personal-pm-web](https://github.com/leonjianghao1900/personal-pm-web) **功能一致**，
+> 本仓库是 **应龙桌面（Yinglong）**，应龙（Yinglong）的 Python 本地原生桌面版（Windows / macOS，完全离线）。
+> 它与 Web 版 **[应龙·云](https://github.com/leonjianghao1900/personal-pm-web)** **功能一致**，
 > 并共享**统一的数据库 Schema** 与**统一的 ZIP/JSON 导入导出契约**（见 [`docs/data-contract.md`](docs/data-contract.md)）：
-> 桌面版导出的备份可直接导入 Web 版，Web 版导出的备份也可直接导入桌面版。
+> 应龙桌面导出的备份可直接导入应龙·云，应龙·云导出的备份也可直接导入应龙桌面。
 > 数据契约的变更需两端同步，详见契约文档中的协作流程。
 
-# personal-pm-desktop
+# 应龙桌面（Yinglong）
 
-纯 Python 原生桌面版个人项目管理。数据保存在本机 SQLite，不启动本地 HTTP 服务，也不嵌入浏览器。
+<p align="left">
+  <img src="src/pmdesktop/assets/icons/yinglong-256.png" alt="应龙桌面" width="96" height="96" />
+</p>
+
+纯 Python 原生桌面版个人项目管理。数据保存在本机 SQLite，不启动本地 HTTP 服务，也不嵌入浏览器。仓库名仍为 `personal-pm-desktop`，命令行入口仍为 `pmdesktop`，默认数据目录保持不变，以便已有本地数据与备份契约完全兼容。
 
 ## 这是什么
 
@@ -135,8 +139,8 @@ QT_QPA_PLATFORM=offscreen dist/PersonalPMDesktop.app/Contents/MacOS/PersonalPMDe
 发布新版本：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 请保证标签版本与 `pyproject.toml` / `src/pmdesktop/__init__.py` 中的版本一致。现有 `.github/workflows/ci.yml` 仍会在 PR 与 `main` 上运行测试和安全检查。

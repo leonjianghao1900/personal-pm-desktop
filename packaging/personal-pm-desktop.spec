@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Personal PM Desktop (Windows GUI + macOS .app)."""
+"""PyInstaller spec for 应龙桌面 / PersonalPMDesktop (Windows GUI + macOS .app)."""
 
 from __future__ import annotations
 
@@ -13,11 +13,14 @@ VERSION_MATCH = re.search(
     r'(?m)^version\s*=\s*"([^"]+)"',
     (ROOT / "pyproject.toml").read_text(encoding="utf-8"),
 )
-VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "0.1.0"
+VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "1.0.0"
+WIN_ICON = ROOT / "packaging" / "icons" / "yinglong.ico"
+MAC_ICON = ROOT / "packaging" / "icons" / "yinglong.icns"
 
 datas = [
     (str(ROOT / "migrations"), "migrations"),
     (str(ROOT / "src" / "pmdesktop" / "ui" / "themes"), "pmdesktop/ui/themes"),
+    (str(ROOT / "src" / "pmdesktop" / "assets" / "icons"), "pmdesktop/assets/icons"),
 ]
 
 hiddenimports = [
@@ -103,6 +106,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(WIN_ICON) if sys.platform == "win32" else None,
 )
 
 coll = COLLECT(
@@ -119,10 +123,10 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name="PersonalPMDesktop.app",
-        icon=None,
+        icon=str(MAC_ICON),
         bundle_identifier="com.personalpm.desktop",
         info_plist={
-            "CFBundleDisplayName": "PersonalPMDesktop",
+            "CFBundleDisplayName": "应龙桌面",
             "CFBundleName": "PersonalPMDesktop",
             "CFBundleIdentifier": "com.personalpm.desktop",
             "CFBundleShortVersionString": VERSION,

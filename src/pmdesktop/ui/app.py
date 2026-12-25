@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from pmdesktop.attachments.manager import AttachmentManager
 from pmdesktop.backup.service import BackupService
+from pmdesktop.branding import apply_application_branding
 from pmdesktop.platform.paths import AppPaths, resolve_paths
 from pmdesktop.repository.connection import Database
 from pmdesktop.repository.migrate import apply_migrations
@@ -57,8 +58,11 @@ def bootstrap(data_dir: str | None = None) -> AppContext:
 def ensure_application(argv: list[str] | None = None) -> QApplication:
     existing = QApplication.instance()
     if existing is not None:
+        apply_application_branding(existing)
         return existing
-    return QApplication(sys.argv if argv is None else argv)
+    app = QApplication(sys.argv if argv is None else argv)
+    apply_application_branding(app)
+    return app
 
 
 def run_session(context: AppContext, app: QApplication) -> int:

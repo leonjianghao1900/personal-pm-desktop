@@ -21,7 +21,9 @@ from pmdesktop.backup.importer import restore_workspace
 from pmdesktop.backup.validator import normalize
 from pmdesktop.platform.paths import AppPaths
 from pmdesktop.repository.connection import Database
+from pmdesktop.repository.users import UserRepository
 from pmdesktop.repository.workspaces import WorkspaceRepository
+from pmdesktop.services.auth import Session
 
 
 @dataclass
@@ -45,6 +47,11 @@ class BackupService:
         self.paths = paths
         self.attachments = attachments
         self.workspaces = WorkspaceRepository(db)
+        self.users = UserRepository(db)
+
+    def _require_admin(self, actor: Session | None) -> None:
+        if actor is None or not actor.is_admin:
+            raise BackupError("只有管理员可以执行此操作")
 
     def collect_files(self, workspace_id: int, payload: dict) -> dict[str, bytes]:
         files: dict[str, bytes] = {}
@@ -93,7 +100,14 @@ class BackupService:
         counts = restore_workspace(self.db, self.attachments, workspace_id, payload, files)
         return ImportResult(workspace_id=workspace_id, counts=counts, rollback_path=rollback)
 
-    def import_into_new_workspace(self, source: Path, name: str | None = None) -> ImportResult:
+    def import_into_new_workspace(
+        self,
+        source: Path,
+        name: str | None = None,
+        *,
+        actor: Session | None = None,
+    ) -> ImportResult:
+        self._require_admin(actor)
         payload, files = read_backup_file(source)
         normalize(payload)
         workspace_name = (name or payload.get("workspace_name") or "Imported Workspace").strip()
@@ -101,15 +115,34 @@ class BackupService:
         counts = restore_workspace(self.db, self.attachments, created["id"], payload, files)
         return ImportResult(workspace_id=created["id"], counts=counts, rollback_path=None)
 
-    def export_full_instance(self, dest: Path | None = None) -> ExportResult:
+    def export_full_instance(self, dest: Path | None = None, *, actor: Session | None = None) -> ExportResult:
+        self._require_admin(actor)
         raw = export_full_instance(self.db, self.attachments)
         path = dest or self._stamp_path("pm-full-instance", "zip")
         path.write_bytes(raw)
         return ExportResult(path=path, size=len(raw))
 
-    def import_full_instance(self, source: Path) -> dict:
+    def import_full_instance(
+        self,
+        source: Path,
+        *,
+        actor: Session | None = None,
+        admin_password: str | None = None,
+    ) -> dict:
+        if self.users.count() > 0:
+            self._require_admin(actor)
+        elif actor is not None:
+            self._require_admin(actor)
         raw = Path(source).read_bytes()
-        return restore_full_instance(self.db, self.attachments, raw)
+        rollback = self._stamp_path("rollback-full-instance", "zip")
+        return restore_full_instance(
+            self.db,
+            self.attachments,
+            raw,
+            actor=actor,
+            admin_password=admin_password,
+            rollback_path=rollback,
+        )
 
     def _stamp_path(self, prefix: str, suffix: str) -> Path:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")

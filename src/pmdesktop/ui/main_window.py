@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.attachments.manager import AttachmentManager
 from pmdesktop.backup.service import BackupService
+from pmdesktop.branding import APP_DISPLAY_NAME, load_app_icon, logo_label
 from pmdesktop.platform.paths import AppPaths
 from pmdesktop.repository.connection import Database
 from pmdesktop.repository.users import UserRepository
@@ -98,7 +99,10 @@ class MainWindow(QMainWindow):
         self._pending_gantt_project_id: int | None = None
         self.idle = IdleLockController(normalize_idle_minutes(paths.load_config().get("idle_lock_minutes")))
         self._lock_open = False
-        self.setWindowTitle("Personal PM Desktop")
+        self.setWindowTitle(APP_DISPLAY_NAME)
+        icon = load_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.resize(1180, 760)
 
         self.user_label = QLabel()
@@ -133,11 +137,17 @@ class MainWindow(QMainWindow):
         self.nav_buttons: dict[str, QPushButton] = {}
         sidebar = QFrame()
         sidebar.setObjectName("SideBar")
-        sidebar.setFixedWidth(180)
+        sidebar.setFixedWidth(200)
         side_layout = QVBoxLayout(sidebar)
-        brand = QLabel("Personal PM")
-        brand.setStyleSheet("font-size: 16px; font-weight: 700; padding: 8px;")
-        side_layout.addWidget(brand)
+        brand_row = QWidget()
+        brand_layout = QHBoxLayout(brand_row)
+        brand_layout.setContentsMargins(8, 8, 8, 8)
+        brand_layout.addWidget(logo_label(32))
+        brand = QLabel(APP_DISPLAY_NAME)
+        brand.setObjectName("BrandTitle")
+        brand.setStyleSheet("font-size: 16px; font-weight: 700;")
+        brand_layout.addWidget(brand, 1)
+        side_layout.addWidget(brand_row)
         for key, label in NAV_ITEMS:
             button = QPushButton(label)
             button.setObjectName("NavButton")

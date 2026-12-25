@@ -38,7 +38,7 @@ class WorkspaceRepository:
             (workspace_id,),
         )
 
-    def create(self, name: str) -> dict:
+    def create(self, name: str, *, commit: bool = True) -> dict:
         cleaned = name.strip()
         if not cleaned:
             raise ValueError("工作区名称不能为空")
@@ -56,7 +56,8 @@ class WorkspaceRepository:
                 """,
                 (workspace_id, cat_name, color, sort_order),
             )
-        self.db.commit()
+        if commit:
+            self.db.commit()
         created = self.get(workspace_id)
         assert created is not None
         return created

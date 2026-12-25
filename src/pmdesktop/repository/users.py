@@ -52,6 +52,7 @@ class UserRepository:
         role: str,
         workspace_id: int | None,
         must_rotate_password: int = 0,
+        commit: bool = True,
     ) -> dict:
         now = utcnow()
         self.db.execute(
@@ -72,7 +73,8 @@ class UserRepository:
                 now,
             ),
         )
-        self.db.commit()
+        if commit:
+            self.db.commit()
         created = self.get_auth_row(email)
         assert created is not None
         public = self.get(int(created["id"]))

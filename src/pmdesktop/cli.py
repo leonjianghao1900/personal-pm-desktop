@@ -12,7 +12,7 @@ from pathlib import Path
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="pmdesktop",
-        description="Personal PM Desktop — offline native project manager",
+        description="应龙桌面 — offline native project manager",
     )
     parser.add_argument(
         "--smoke-test",
@@ -40,7 +40,8 @@ def run_smoke_test(data_dir: str | None) -> int:
 
     from PySide6.QtWidgets import QApplication
 
-    from pmdesktop.platform.resources import migrations_dir, theme_file
+    from pmdesktop.branding import load_app_icon
+    from pmdesktop.platform.resources import icon_file, migrations_dir, theme_file
     from pmdesktop.repository.migrate import SCHEMA_VERSION, current_schema_version
     from pmdesktop.ui.app import bootstrap, ensure_application
     from pmdesktop.ui.login_dialog import LoginDialog
@@ -52,8 +53,11 @@ def run_smoke_test(data_dir: str | None) -> int:
     migrations_dir()
     theme_file("light.qss")
     theme_file("dark.qss")
+    icon_file("yinglong.png")
 
     app = ensure_application(["pmdesktop-smoke-test"])
+    if load_app_icon().isNull():
+        raise RuntimeError("应龙图标无法加载")
     context = bootstrap(str(target))
     try:
         apply_theme(app, "light")

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from pmdesktop.branding import APP_DISPLAY_NAME, brand_header, load_app_icon
 from pmdesktop.services.auth import AuthError, AuthService
 
 
@@ -18,10 +19,14 @@ class SetupWizard(QDialog):
     def __init__(self, auth: AuthService, parent=None):
         super().__init__(parent)
         self.auth = auth
-        self.setWindowTitle("初始管理员设置")
+        self.setWindowTitle(APP_DISPLAY_NAME)
+        icon = load_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.setModal(True)
-        self.resize(420, 260)
+        self.resize(460, 340)
 
+        header = brand_header(APP_DISPLAY_NAME, "初始管理员设置")
         intro = QLabel("首次启动需要创建本地管理员。不会预置任何默认邮箱或密码。")
         intro.setWordWrap(True)
         intro.setObjectName("Muted")
@@ -48,6 +53,7 @@ class SetupWizard(QDialog):
         buttons.addWidget(submit)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(header)
         layout.addWidget(intro)
         layout.addLayout(form)
         layout.addLayout(buttons)

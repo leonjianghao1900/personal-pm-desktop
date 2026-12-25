@@ -73,6 +73,26 @@ def migrations_dir() -> Path:
         return find_dir("pmdesktop", "migrations", marker="0001_init.sql")
 
 
+def icon_file(name: str) -> Path:
+    relative_candidates = (
+        Path("pmdesktop") / "assets" / "icons" / name,
+        Path("assets") / "icons" / name,
+        Path(__file__).resolve().parent.parent / "assets" / "icons" / name,
+    )
+    for candidate in relative_candidates:
+        if candidate.is_file():
+            return candidate
+    for root in bundle_roots():
+        for relative in (
+            Path("pmdesktop") / "assets" / "icons" / name,
+            Path("assets") / "icons" / name,
+        ):
+            candidate = root / relative
+            if candidate.is_file():
+                return candidate
+    raise FileNotFoundError(f"icon file not found: {name}")
+
+
 def theme_file(name: str) -> Path:
     relative_candidates = (
         Path("pmdesktop") / "ui" / "themes" / name,
