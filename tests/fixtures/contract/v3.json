@@ -1,0 +1,109 @@
+{
+  "version": 3,
+  "schema_version": 1,
+  "exported_at": "2026-01-03T00:00:00Z",
+  "workspace_name": "Demo Workspace",
+  "generator": "personal-pm-desktop/0.1.0",
+  "projects": [
+    {
+      "id": 1,
+      "name": "Demo Project",
+      "color": "#0071e3",
+      "description": "Synthetic v3 fixture",
+      "start_date": "2026-01-01",
+      "end_date": "2026-01-31",
+      "status": "active",
+      "created_at": "2026-01-01T00:00:00",
+      "updated_at": "2026-01-01T00:00:00"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "project_id": 1,
+      "parent_id": null,
+      "name": "Demo Task",
+      "description": "Has an attachment",
+      "status": "todo",
+      "priority": "normal",
+      "start_date": "2026-01-02",
+      "end_date": "2026-01-05",
+      "progress": 10,
+      "sort_order": 0,
+      "is_milestone": 0,
+      "created_at": "2026-01-01T00:00:00",
+      "updated_at": "2026-01-01T00:00:00"
+    }
+  ],
+  "task_dependencies": [],
+  "cost_categories": [
+    {
+      "id": 1,
+      "name": "材料",
+      "color": "#ff9500",
+      "is_builtin": 1,
+      "sort_order": 0
+    },
+    {
+      "id": 2,
+      "name": "人工",
+      "color": "#0071e3",
+      "is_builtin": 1,
+      "sort_order": 1
+    },
+    {
+      "id": 3,
+      "name": "差旅",
+      "color": "#34c759",
+      "is_builtin": 1,
+      "sort_order": 2
+    },
+    {
+      "id": 4,
+      "name": "其他",
+      "color": "#8e8e93",
+      "is_builtin": 1,
+      "sort_order": 3
+    }
+  ],
+  "costs": [
+    {
+      "id": 1,
+      "project_id": 1,
+      "task_id": 1,
+      "name": "Demo material",
+      "category": "材料",
+      "amount": 20,
+      "description": null,
+      "spent_at": "2026-01-03",
+      "created_at": "2026-01-03T08:00:00"
+    }
+  ],
+  "inbox_items": [
+    {
+      "id": 1,
+      "kind": "interrupt",
+      "title": "Demo interrupt",
+      "notes": "Synthetic",
+      "priority": "urgent",
+      "due_at": "2026-01-06T12:00:00",
+      "project_id": null,
+      "promoted_task_id": null,
+      "status": "active",
+      "created_at": "2026-01-01T00:00:00",
+      "completed_at": null
+    }
+  ],
+  "attachments": [
+    {
+      "id": 1,
+      "entity_type": "task",
+      "entity_id": 1,
+      "original_name": "demo-note.txt",
+      "mime": "text/plain",
+      "size": 19,
+      "stored_path": "attachments/task/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+      "uploaded_at": "2026-01-03T08:00:00"
+    }
+  ]
+}

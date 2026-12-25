@@ -1,0 +1,53 @@
+QWidget {
+    background: #f5f5f7;
+    color: #1d1d1f;
+    font-size: 13px;
+}
+QMainWindow, QDialog {
+    background: #f5f5f7;
+}
+QFrame#SideBar {
+    background: #ffffff;
+    border-right: 1px solid #d2d2d7;
+}
+QFrame#TopBar {
+    background: #ffffff;
+    border-bottom: 1px solid #d2d2d7;
+}
+QPushButton {
+    background: #0071e3;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+}
+QPushButton:hover {
+    background: #0077ed;
+}
+QPushButton#NavButton {
+    background: transparent;
+    color: #1d1d1f;
+    text-align: left;
+    padding: 8px 12px;
+}
+QPushButton#NavButton:checked {
+    background: #e8f1fc;
+    color: #0071e3;
+}
+QPushButton#SecondaryButton {
+    background: #e8e8ed;
+    color: #1d1d1f;
+}
+QLineEdit, QComboBox, QTextEdit, QSpinBox {
+    background: #ffffff;
+    border: 1px solid #d2d2d7;
+    border-radius: 6px;
+    padding: 6px;
+}
+QTableWidget {
+    background: #ffffff;
+    gridline-color: #e8e8ed;
+}
+QLabel#Muted {
+    color: #6e6e73;
+}

@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from PySide6.QtWidgets import (
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+)
+
+from pmdesktop.services.auth import AuthError, AuthService
+
+
+class SetupWizard(QDialog):
+    def __init__(self, auth: AuthService, parent=None):
+        super().__init__(parent)
+        self.auth = auth
+        self.setWindowTitle("初始管理员设置")
+        self.setModal(True)
+        self.resize(420, 260)
+
+        intro = QLabel("首次启动需要创建本地管理员。不会预置任何默认邮箱或密码。")
+        intro.setWordWrap(True)
+        intro.setObjectName("Muted")
+
+        self.email = QLineEdit()
+        self.email.setPlaceholderText("admin@example.com")
+        self.display_name = QLineEdit()
+        self.display_name.setPlaceholderText("管理员")
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.confirm = QLineEdit()
+        self.confirm.setEchoMode(QLineEdit.EchoMode.Password)
+
+        form = QFormLayout()
+        form.addRow("邮箱", self.email)
+        form.addRow("显示名", self.display_name)
+        form.addRow("密码（至少 10 位）", self.password)
+        form.addRow("确认密码", self.confirm)
+
+        submit = QPushButton("创建管理员")
+        submit.clicked.connect(self._submit)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        buttons.addWidget(submit)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(intro)
+        layout.addLayout(form)
+        layout.addLayout(buttons)
+
+    def _submit(self) -> None:
+        if self.password.text() != self.confirm.text():
+            QMessageBox.warning(self, "无法创建", "两次输入的密码不一致")
+            return
+        try:
+            self.auth.complete_initial_setup(
+                self.email.text(),
+                self.password.text(),
+                self.display_name.text(),
+            )
+        except AuthError as exc:
+            QMessageBox.warning(self, "无法创建", str(exc))
+            return
+        self.accept()
