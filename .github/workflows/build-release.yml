@@ -93,7 +93,7 @@ jobs:
           version = os.environ["APP_VERSION"]
           archive = Path("dist") / f"PersonalPMDesktop-{version}-windows-x64"
           shutil.make_archive(str(archive), "zip", root_dir="dist", base_dir="PersonalPMDesktop")
-          print(archive.with_suffix(".zip"))
+          print(str(archive) + ".zip")
           PY
         env:
           APP_VERSION: ${{ steps.version.outputs.value }}
@@ -103,14 +103,24 @@ jobs:
         run: choco install innosetup --no-progress -y
 
       - name: Compile Inno Setup installer
-        shell: bash
+        shell: pwsh
         run: |
-          VERSION="${{ steps.version.outputs.value }}"
-          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
-          if [[ ! -f "${ISCC}" ]]; then
-            ISCC="/c/Program Files/Inno Setup 6/ISCC.exe"
-          fi
-          "${ISCC}" "/DMyAppVersion=${VERSION}" packaging/installer.iss
+          $version = "${{ steps.version.outputs.value }}"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe not found"
+          }
+          & $iscc "/DMyAppVersion=$version" "packaging\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          $setup = "dist\PersonalPMDesktop-Setup-$version.exe"
+          if (-not (Test-Path $setup)) {
+            throw "missing $setup"
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
