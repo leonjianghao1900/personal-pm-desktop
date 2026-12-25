@@ -1,11 +1,11 @@
-# Local application data
-data/
+# Local application data (repo root / runtime dirs only)
+/data/
 *.db
 *.sqlite
 *.sqlite3
-attachments/
-blobs/
-backups/
+/attachments/
+/blobs/
+/backups/
 
 # Backup archives (keep synthetic contract fixtures)
 *.zip
@@ -16,8 +16,8 @@ backups/
 .env.*
 
 # Build / packaging
-dist/
-build/
+/dist/
+/build/
 *.egg-info/
 
 # Python
