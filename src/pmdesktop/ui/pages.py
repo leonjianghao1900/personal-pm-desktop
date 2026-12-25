@@ -19,15 +19,9 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.backup.errors import BackupError
 from pmdesktop.backup.service import BackupService
-from pmdesktop.repository.business import (
-    CostRepository,
-    InboxRepository,
-    ProjectRepository,
-    TaskRepository,
-)
 from pmdesktop.repository.users import UserRepository
 from pmdesktop.repository.workspaces import WorkspaceRepository
-from pmdesktop.services.auth import AuthError, AuthService, Session
+from pmdesktop.services.auth import AuthError, AuthService
 
 
 class PlaceholderPage(QWidget):
@@ -42,31 +36,6 @@ class PlaceholderPage(QWidget):
         layout.addWidget(heading)
         layout.addWidget(body)
         layout.addStretch()
-
-
-class DashboardPage(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.summary = QLabel()
-        self.summary.setWordWrap(True)
-        heading = QLabel("总览")
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
-        layout = QVBoxLayout(self)
-        layout.addWidget(heading)
-        layout.addWidget(self.summary)
-        layout.addStretch()
-
-    def reload(self, db, workspace_id: int | None) -> None:
-        if workspace_id is None:
-            self.summary.setText("当前账号尚未分配工作区。")
-            return
-        projects = ProjectRepository(db).count(workspace_id)
-        tasks = TaskRepository(db).count(workspace_id)
-        costs = CostRepository(db).count(workspace_id)
-        inbox = InboxRepository(db).count(workspace_id)
-        self.summary.setText(
-            f"当前工作区共有 {projects} 个项目、{tasks} 个任务、{costs} 条费用、{inbox} 条收件箱事项。"
-        )
 
 
 class UnassignedPage(QWidget):
@@ -88,6 +57,7 @@ class SettingsPage(QWidget):
         super().__init__(parent)
         self.backup = backup
         self.workspace_id: int | None = None
+        self.on_data_changed = None
         heading = QLabel("设置 · 备份 / 恢复")
         heading.setStyleSheet("font-size: 20px; font-weight: 600;")
         hint = QLabel(
@@ -183,6 +153,7 @@ class SettingsPage(QWidget):
             return
         rollback = f"，回滚备份：{result.rollback_path}" if result.rollback_path else ""
         self.status.setText(f"已恢复到当前工作区{rollback}")
+        self._notify_changed()
 
     def _import_new(self) -> None:
         source = self._pick_backup()
@@ -194,6 +165,7 @@ class SettingsPage(QWidget):
             QMessageBox.warning(self, "导入失败", str(exc))
             return
         self.status.setText(f"已导入到新工作区 #{result.workspace_id}")
+        self._notify_changed()
 
     def _export_full(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
@@ -223,6 +195,11 @@ class SettingsPage(QWidget):
         self.status.setText(
             f"已恢复 {result['workspaces']} 个工作区、{result['users']} 个用户。请重新登录并设置密码。"
         )
+        self._notify_changed()
+
+    def _notify_changed(self) -> None:
+        if callable(self.on_data_changed):
+            self.on_data_changed()
 
 
 class UsersPage(QWidget):

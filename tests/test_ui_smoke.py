@@ -35,6 +35,7 @@ def test_offscreen_smoke_initializes_temp_db_and_exits(data_dir):
             backup=context.backup,
             users=context.users,
             workspaces=context.workspaces,
+            attachments=context.attachments,
         )
         main.show()
         QTimer.singleShot(0, app.quit)
