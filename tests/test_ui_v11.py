@@ -96,7 +96,7 @@ def test_account_menu_and_nav_icons(admin_env):
         window.account_menu.themeToggled.emit()
         assert window.theme == "light"
         status = apply_window_chrome(window, window.theme)
-        assert status["effect"] in {"solid", "vibrancy", "mica", "acrylic"}
+        assert status["effect"] == "solid"
         assert chrome_status()["effect"] == status["effect"]
         QApplication.processEvents()
     finally:

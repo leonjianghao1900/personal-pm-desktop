@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any
 
@@ -17,6 +18,20 @@ def chrome_status() -> dict[str, Any]:
     return dict(CHROME_STATUS)
 
 
+def _is_offscreen() -> bool:
+    if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+        return True
+    try:
+        from PySide6.QtGui import QGuiApplication
+
+        app = QGuiApplication.instance()
+        if app is not None and app.platformName() == "offscreen":
+            return True
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
 def apply_window_chrome(window, theme: str) -> dict[str, Any]:
     """Apply native materials when available. Never raises to the UI."""
     CHROME_STATUS.update(
@@ -27,6 +42,10 @@ def apply_window_chrome(window, theme: str) -> dict[str, Any]:
             "error": None,
         }
     )
+    if _is_offscreen():
+        CHROME_STATUS["error"] = "offscreen platform uses solid fallback"
+        _mark_effect_property(window)
+        return chrome_status()
     try:
         if sys.platform == "darwin":
             _apply_macos(window, theme)
@@ -74,7 +93,9 @@ def _macos_native(window, theme: str) -> None:
     from Foundation import NSMakeRect
 
     handle = int(window.winId())
-    view = objc.objc_object(c_void_p=handle)
+    if handle == 0:
+        raise RuntimeError("native window handle unavailable")
+    view = objc.objc_object(c_void_p=c_void_p(handle))
     ns_window = view.window()
     if ns_window is None:
         raise RuntimeError("NSWindow unavailable")
