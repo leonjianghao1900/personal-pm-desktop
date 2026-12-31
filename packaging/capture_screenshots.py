@@ -44,37 +44,89 @@ def seed(context) -> None:
             "status": "active",
         },
     )
+    project_c = services.projects.create(
+        workspace_id,
+        {
+            "name": "示例项目 C",
+            "color": "#af52de",
+            "start_date": "2026-12-15",
+            "end_date": "2027-03-01",
+            "status": "active",
+        },
+    )
     from pmdesktop.util import today_local
 
     today = today_local()
     month = f"{today.year:04d}-{today.month:02d}"
-    services.tasks.create(
+    parent = services.tasks.create(
         workspace_id,
         project_a["id"],
         {
             "name": "示例任务：需求整理",
             "status": "progress",
+            "priority": "high",
             "start_date": f"{month}-01",
             "end_date": f"{month}-08",
             "progress": 40,
         },
     )
-    services.tasks.create(
+    services.tasks.add_subtask(
+        workspace_id,
+        parent["id"],
+        {
+            "name": "示例任务：访谈纪要",
+            "status": "todo",
+            "priority": "normal",
+            "start_date": f"{month}-02",
+            "end_date": f"{month}-04",
+        },
+    )
+    follow = services.tasks.create(
         workspace_id,
         project_a["id"],
         {
             "name": "示例任务：界面走查",
             "status": "todo",
+            "priority": "normal",
             "start_date": f"{month}-10",
             "end_date": f"{month}-18",
         },
     )
+    services.dependencies.add(workspace_id, follow["id"], parent["id"], "FS")
+    services.tasks.create(
+        workspace_id,
+        project_a["id"],
+        {
+            "name": "示例里程碑：评审",
+            "status": "todo",
+            "priority": "urgent",
+            "start_date": f"{month}-20",
+            "end_date": f"{month}-20",
+            "is_milestone": 1,
+        },
+    )
+    done = services.tasks.create(
+        workspace_id,
+        project_c["id"],
+        {
+            "name": "示例任务：发布准备",
+            "status": "done",
+            "priority": "low",
+            "start_date": f"{month}-06",
+            "end_date": f"{month}-09",
+            "progress": 100,
+        },
+    )
+    note = Path("/tmp/yinglong-sample-note.txt")
+    note.write_text("sample attachment", encoding="utf-8")
+    context.attachments.save_path(workspace_id, "task", done["id"], note)
     services.tasks.create(
         workspace_id,
         project_b["id"],
         {
             "name": "示例任务：验收清单",
             "status": "delayed",
+            "priority": "high",
             "start_date": f"{month}-02",
             "end_date": f"{month}-05",
             "progress": 20,
@@ -154,6 +206,14 @@ def main(argv: list[str] | None = None) -> int:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 window.grab().save(str(dest), "PNG")
                 print(f"wrote {dest}")
+                if page == "tasks":
+                    tasks_page = window.pages["tasks"]
+                    tasks_page._set_mode("board")
+                    QApplication.processEvents()
+                    board = out_dir / f"tasks-board-{theme}.png"
+                    window.grab().save(str(board), "PNG")
+                    print(f"wrote {board}")
+                    tasks_page._set_mode("list")
         window.close()
         return 0
     finally:

@@ -1,27 +1,46 @@
-"""Hierarchical task tree with project filter and inline rename."""
+"""Task list aligned with 应龙·云 status badges, plus desktop filters and kanban."""
 
 from __future__ import annotations
 
+from datetime import date
+
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QStackedWidget,
     QTreeView,
     QVBoxLayout,
     QWidget,
 )
 
-from pmdesktop.domain import PRIORITY_LABELS, TASK_STATUS_LABELS
+from pmdesktop.domain import PRIORITIES, PRIORITY_LABELS, TASK_STATUS_LABELS, TASK_STATUSES
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.task_dialog import TaskDialog
 from pmdesktop.ui.layout import polish_page
+from pmdesktop.ui.tokens import STATUS_BADGE
+from pmdesktop.util import today_local
 
 COLUMNS = ["名称", "状态", "优先级", "开始", "结束", "进度", "里程碑", "附件"]
+
+
+def _fmt_day(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return str(value)
+    return f"{day.month}月{day.day}日"
 
 
 class TasksPage(QWidget):
@@ -32,45 +51,80 @@ class TasksPage(QWidget):
         self.services = services
         self.workspace_id: int | None = None
         self._loading = False
+        self._view_mode = "list"
 
         heading = QLabel("任务")
         heading.setObjectName("PageTitle")
+        subtitle = QLabel("按项目查看层级任务，状态标签与应龙·云一致。")
+        subtitle.setObjectName("PageSubtitle")
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("搜索任务")
+        self.search.textChanged.connect(self._rebuild_tree)
         self.project_filter = QComboBox()
         self.project_filter.currentIndexChanged.connect(self._filter_changed)
+        self.status_filter = QComboBox()
+        self.status_filter.addItem("全部状态", None)
+        for key in TASK_STATUSES:
+            self.status_filter.addItem(TASK_STATUS_LABELS[key], key)
+        self.status_filter.currentIndexChanged.connect(self._rebuild_tree)
+        self.priority_filter = QComboBox()
+        self.priority_filter.addItem("全部优先级", None)
+        for key in PRIORITIES:
+            self.priority_filter.addItem(PRIORITY_LABELS[key], key)
+        self.priority_filter.currentIndexChanged.connect(self._rebuild_tree)
 
         create = QPushButton("新建任务")
         create.clicked.connect(self._create)
-        edit = QPushButton("打开详情")
-        edit.setObjectName("SecondaryButton")
-        edit.clicked.connect(self._edit)
-        subtask = QPushButton("添加子任务")
-        subtask.setObjectName("SecondaryButton")
-        subtask.clicked.connect(self._add_subtask)
-        delete = QPushButton("删除")
-        delete.setObjectName("SecondaryButton")
-        delete.clicked.connect(self._delete)
+        self.list_btn = QPushButton("列表")
+        self.list_btn.setObjectName("SegmentButton")
+        self.list_btn.setCheckable(True)
+        self.list_btn.setChecked(True)
+        self.board_btn = QPushButton("看板")
+        self.board_btn.setObjectName("SegmentButton")
+        self.board_btn.setCheckable(True)
+        self.list_btn.clicked.connect(lambda: self._set_mode("list"))
+        self.board_btn.clicked.connect(lambda: self._set_mode("board"))
 
         toolbar = QHBoxLayout()
-        toolbar.addWidget(QLabel("项目"))
+        toolbar.addWidget(self.search, 2)
         toolbar.addWidget(self.project_filter, 1)
+        toolbar.addWidget(self.status_filter)
+        toolbar.addWidget(self.priority_filter)
+        toolbar.addWidget(self.list_btn)
+        toolbar.addWidget(self.board_btn)
         toolbar.addWidget(create)
-        toolbar.addWidget(edit)
-        toolbar.addWidget(subtask)
-        toolbar.addWidget(delete)
 
         self.model = QStandardItemModel(0, len(COLUMNS))
         self.model.setHorizontalHeaderLabels(COLUMNS)
         self.model.itemChanged.connect(self._on_item_changed)
         self.tree = QTreeView()
+        self.tree.setObjectName("TaskTree")
         self.tree.setModel(self.model)
         self.tree.setUniformRowHeights(True)
-        self.tree.setAlternatingRowColors(True)
+        self.tree.setAlternatingRowColors(False)
+        self.tree.setRootIsDecorated(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._menu)
         self.tree.doubleClicked.connect(lambda *_: self._edit())
+        self.tree.setColumnHidden(6, True)
+
+        self.board_host = QWidget()
+        self.board_layout = QHBoxLayout(self.board_host)
+        self.board_layout.setSpacing(12)
+        board_scroll = QScrollArea()
+        board_scroll.setWidgetResizable(True)
+        board_scroll.setWidget(self.board_host)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self.tree)
+        self.stack.addWidget(board_scroll)
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
+        layout.addWidget(subtitle)
         layout.addLayout(toolbar)
-        layout.addWidget(self.tree)
+        layout.addWidget(self.stack, 1)
         polish_page(self)
 
     def reload(self, workspace_id: int | None, project_id: int | None = None) -> None:
@@ -110,53 +164,128 @@ class TasksPage(QWidget):
         self.reload(self.workspace_id)
         self.dataChanged.emit()
 
+    def _set_mode(self, mode: str) -> None:
+        self._view_mode = mode
+        self.list_btn.setChecked(mode == "list")
+        self.board_btn.setChecked(mode == "board")
+        self.stack.setCurrentIndex(0 if mode == "list" else 1)
+        self._rebuild_tree()
+
     def _filter_changed(self) -> None:
         if not self._loading:
             self._rebuild_tree()
+
+    def _matches(self, task: dict) -> bool:
+        query = self.search.text().strip().lower()
+        if query and query not in str(task.get("name") or "").lower():
+            return False
+        status = self.status_filter.currentData()
+        if status and task.get("status") != status:
+            return False
+        priority = self.priority_filter.currentData()
+        if priority and task.get("priority") != priority:
+            return False
+        return True
 
     def _rebuild_tree(self) -> None:
         self._loading = True
         self.model.removeRows(0, self.model.rowCount())
         if self.workspace_id is None:
             self._loading = False
+            self._rebuild_board([])
             return
         project_id = self.project_filter.currentData()
         try:
             tasks = self.services.tasks.list(self.workspace_id, project_id)
         except DomainError:
             tasks = []
+        visible = [task for task in tasks if self._matches(task) or self._has_matching_child(task, tasks)]
         by_parent: dict[int | None, list[dict]] = {}
-        for task in tasks:
+        for task in visible:
             by_parent.setdefault(task.get("parent_id"), []).append(task)
         counts = self._attachment_counts(tasks)
         self._append_nodes(None, by_parent, counts, self.model.invisibleRootItem())
         self.tree.expandAll()
-        for column in range(len(COLUMNS)):
-            self.tree.resizeColumnToContents(column)
+        self.tree.setColumnWidth(0, 260)
+        self.tree.setColumnWidth(3, 150)
+        self.tree.setColumnHidden(4, True)
+        self._rebuild_board(tasks)
         self._loading = False
 
+    def _has_matching_child(self, task: dict, tasks: list[dict]) -> bool:
+        children = [row for row in tasks if row.get("parent_id") == task["id"]]
+        return any(self._matches(child) or self._has_matching_child(child, tasks) for child in children)
+
     def _append_nodes(self, parent_id, by_parent, counts, parent_item) -> None:
+        today = today_local().isoformat()
         for task in by_parent.get(parent_id, []):
             name = QStandardItem(task["name"])
             name.setData(int(task["id"]), Qt.ItemDataRole.UserRole)
             name.setEditable(True)
-            cells = [name]
-            values = [
-                TASK_STATUS_LABELS.get(task.get("status"), task.get("status") or ""),
-                PRIORITY_LABELS.get(task.get("priority"), task.get("priority") or ""),
-                task.get("start_date") or "",
-                task.get("end_date") or "",
-                f"{int(task.get('progress') or 0)}%",
-                "◆" if task.get("is_milestone") else "",
-                str(counts.get(int(task["id"]), 0)),
-            ]
-            for value in values:
-                item = QStandardItem(str(value))
-                item.setEditable(False)
+            name.setToolTip(task["name"])
+            status_key = task.get("status") or "todo"
+            label, fg, _bg = STATUS_BADGE.get(status_key, STATUS_BADGE["todo"])
+            status = QStandardItem(label)
+            status.setForeground(QColor(fg))
+            status.setEditable(False)
+            priority = QStandardItem(PRIORITY_LABELS.get(task.get("priority"), task.get("priority") or ""))
+            priority.setEditable(False)
+            start = QStandardItem(_fmt_day(task.get("start_date")))
+            end_text = _fmt_day(task.get("end_date"))
+            if task.get("start_date") and task.get("end_date"):
+                span = QStandardItem(f"{_fmt_day(task.get('start_date'))} → {end_text}")
+            else:
+                span = start
+            span.setEditable(False)
+            overdue = bool(task.get("end_date") and str(task.get("end_date"))[:10] < today and status_key not in {"done", "cancelled"})
+            if overdue:
+                span.setForeground(QColor("#ff3b30"))
+            progress = QStandardItem(f"{int(task.get('progress') or 0)}%")
+            progress.setEditable(False)
+            milestone = QStandardItem("◆" if task.get("is_milestone") else "")
+            milestone.setEditable(False)
+            attach_count = counts.get(int(task["id"]), 0)
+            attach = QStandardItem(f"📎 {attach_count}" if attach_count else "")
+            attach.setEditable(False)
+            cells = [name, status, priority, span, QStandardItem(""), progress, milestone, attach]
+            for item in cells:
                 item.setData(int(task["id"]), Qt.ItemDataRole.UserRole)
-                cells.append(item)
             parent_item.appendRow(cells)
             self._append_nodes(int(task["id"]), by_parent, counts, name)
+
+    def _rebuild_board(self, tasks: list[dict]) -> None:
+        while self.board_layout.count():
+            item = self.board_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        grouped = {key: [] for key in TASK_STATUSES}
+        for task in tasks:
+            if task.get("parent_id"):
+                continue
+            if self._matches(task):
+                grouped.setdefault(task.get("status") or "todo", []).append(task)
+        for key in TASK_STATUSES:
+            column = QFrame()
+            column.setObjectName("SurfaceCard")
+            col_layout = QVBoxLayout(column)
+            title = QLabel(f"{TASK_STATUS_LABELS[key]} ({len(grouped.get(key, []))})")
+            title.setObjectName("SectionTitle")
+            col_layout.addWidget(title)
+            for task in grouped.get(key, []):
+                card = QFrame()
+                card.setObjectName("KanbanCard")
+                card_layout = QVBoxLayout(card)
+                name = QLabel(task["name"])
+                name.setWordWrap(True)
+                meta = QLabel(PRIORITY_LABELS.get(task.get("priority"), ""))
+                meta.setObjectName("Muted")
+                card_layout.addWidget(name)
+                card_layout.addWidget(meta)
+                card.mousePressEvent = lambda _e, tid=int(task["id"]): self.open_task(tid)  # type: ignore[method-assign]
+                col_layout.addWidget(card)
+            col_layout.addStretch()
+            self.board_layout.addWidget(column)
 
     def _attachment_counts(self, tasks: list[dict]) -> dict[int, int]:
         if self.workspace_id is None:
@@ -177,6 +306,13 @@ class TasksPage(QWidget):
             return None
         data = item.data(Qt.ItemDataRole.UserRole)
         return int(data) if data is not None else None
+
+    def _menu(self, pos) -> None:
+        menu = QMenu(self)
+        menu.addAction("打开详情", self._edit)
+        menu.addAction("添加子任务", self._add_subtask)
+        menu.addAction("删除", self._delete)
+        menu.exec(self.tree.viewport().mapToGlobal(pos))
 
     def _require(self) -> tuple[int, int] | None:
         if self.workspace_id is None:

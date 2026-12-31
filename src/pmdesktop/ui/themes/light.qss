@@ -1,89 +1,70 @@
 QWidget {
     background: #f5f5f7;
     color: #1d1d1f;
-    font-size: 13px;
-    font-family: "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    font-size: 14px;
+    font-family: "SF Pro Display", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
 }
 QMainWindow, QDialog {
-    background: #f5f5f7;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #f5f5f7, stop:1 #ececf1);
 }
 QLabel, QCheckBox, QRadioButton, QWidget#CalendarDay {
     background: transparent;
 }
 QFrame#SideBar {
-    background: #ececf1;
-    border-right: 1px solid rgba(0, 0, 0, 0.06);
+    background: rgba(255, 255, 255, 0.65);
+    border-right: 1px solid rgba(255, 255, 255, 0.9);
 }
 QFrame#SideBar[chromeEffect="vibrancy"], QFrame#SideBar[chromeEffect="mica"], QFrame#SideBar[chromeEffect="acrylic"] {
     background: transparent;
-    border-right: 1px solid rgba(0, 0, 0, 0.06);
+    border-right: 1px solid rgba(0, 0, 0, 0.05);
 }
-QFrame#MetricCard, QFrame#SurfaceCard {
-    background: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 14px;
+QFrame#MetricCard, QFrame#SurfaceCard, QFrame#TaskCard, QFrame#KanbanCard, QFrame#DayTaskCard {
+    background: rgba(255, 255, 255, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 16px;
 }
 QLabel#PageTitle {
-    font-size: 28px;
+    font-size: 20px;
     font-weight: 700;
-    padding-bottom: 4px;
 }
 QLabel#SectionTitle {
-    font-size: 17px;
-    font-weight: 650;
-    padding-top: 8px;
+    font-size: 18px;
+    font-weight: 700;
 }
 QLabel#MetricLabel {
-    color: #6e6e73;
+    color: #6b7280;
     font-size: 12px;
-    font-weight: 500;
     background: transparent;
 }
 QLabel#MetricValue {
-    font-size: 28px;
+    font-size: 30px;
     font-weight: 700;
     background: transparent;
 }
-QLabel#Muted, QLabel#EmptyState {
-    color: #6e6e73;
+QLabel#MetricHint, QLabel#PageSubtitle, QLabel#Muted, QLabel#EmptyState {
+    color: #6b7280;
     background: transparent;
 }
-QLabel#EmptyState {
-    font-size: 13px;
-    padding: 20px;
-}
-QLabel#BrandTitle, QLabel#AboutTitle {
+QLabel#BrandTitle, QLabel#AboutTitle, QLabel#AccountName {
     font-weight: 700;
-    background: transparent;
-}
-QLabel#AccountName {
-    font-size: 13px;
-    font-weight: 600;
     background: transparent;
 }
 QLabel#AccountMeta {
     font-size: 11px;
-    color: #6e6e73;
+    color: #9ca3af;
     background: transparent;
 }
 QPushButton {
     background: #0071e3;
     color: #ffffff;
     border: none;
-    border-radius: 10px;
-    padding: 7px 14px;
+    border-radius: 8px;
+    padding: 6px 12px;
     font-weight: 600;
+    font-size: 13px;
 }
-QPushButton:hover {
-    background: #0077ed;
-}
-QPushButton:pressed {
-    background: #0060c0;
-}
-QPushButton:disabled {
-    background: #d2d2d7;
-    color: #8e8e93;
-}
+QPushButton:hover { background: #0077ed; }
+QPushButton:pressed { background: #0060c0; }
 QPushButton#NavButton {
     background: transparent;
     color: #1d1d1f;
@@ -92,126 +73,74 @@ QPushButton#NavButton {
     border-radius: 12px;
     font-weight: 500;
 }
-QPushButton#NavButton:hover {
-    background: rgba(0, 0, 0, 0.05);
-}
+QPushButton#NavButton:hover { background: rgba(0, 0, 0, 0.05); }
 QPushButton#NavButton:checked {
-    background: rgba(0, 113, 227, 0.14);
+    background: rgba(0, 113, 227, 0.15);
     color: #0071e3;
     font-weight: 600;
 }
-QPushButton#SecondaryButton {
-    background: #e8e8ed;
+QPushButton#SecondaryButton, QPushButton#SegmentButton {
+    background: rgba(0, 0, 0, 0.05);
     color: #1d1d1f;
-    font-weight: 550;
 }
-QPushButton#SecondaryButton:hover {
-    background: #dedee3;
-}
-QPushButton#SecondaryButton:pressed {
-    background: #d2d2d7;
+QPushButton#SecondaryButton:hover, QPushButton#SegmentButton:hover { background: rgba(0, 0, 0, 0.10); }
+QPushButton#SegmentButton:checked {
+    background: #ffffff;
+    color: #1d1d1f;
+    font-weight: 600;
 }
 QPushButton#TextButton {
-    background: transparent;
-    color: #0071e3;
-    font-weight: 550;
-    padding: 6px 10px;
-}
-QPushButton#TextButton:hover {
     background: rgba(0, 113, 227, 0.10);
-}
-QPushButton#TextButton:pressed {
-    background: rgba(0, 113, 227, 0.18);
+    color: #0071e3;
 }
 QPushButton#AccountButton {
     background: transparent;
     color: #1d1d1f;
     text-align: left;
-    padding: 8px 10px;
     border-radius: 12px;
-    font-weight: 500;
 }
-QPushButton#AccountButton:hover {
-    background: rgba(0, 0, 0, 0.05);
-}
-QPushButton#AccountButton:pressed {
-    background: rgba(0, 0, 0, 0.08);
-}
+QPushButton#AccountButton:hover { background: rgba(0, 0, 0, 0.05); }
 QLineEdit, QComboBox, QTextEdit, QSpinBox, QDateEdit, QDateTimeEdit {
-    background: #ffffff;
-    border: 1px solid #d2d2d7;
-    border-radius: 10px;
-    padding: 7px 10px;
+    background: rgba(255, 255, 255, 0.70);
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    border-radius: 8px;
+    padding: 6px 10px;
     color: #1d1d1f;
-    selection-background-color: #0071e3;
 }
-QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QSpinBox:focus, QDateEdit:focus {
-    border: 1px solid #0071e3;
-}
-QTableWidget, QTreeView, QListWidget, QTableView, QHeaderView::section {
-    background: #ffffff;
+QTableWidget, QTreeView, QListWidget, QTableView {
+    background: rgba(255, 255, 255, 0.40);
     color: #1d1d1f;
-    gridline-color: #ececf1;
-    alternate-background-color: #f5f5f7;
-    border: 1px solid rgba(0, 0, 0, 0.06);
+    gridline-color: rgba(0, 0, 0, 0.05);
+    alternate-background-color: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(0, 0, 0, 0.05);
     border-radius: 12px;
 }
 QHeaderView::section {
-    background: #f5f5f7;
+    background: transparent;
     border: none;
     padding: 8px;
     font-weight: 600;
-}
-QTabWidget::pane {
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    background: #ffffff;
-    border-radius: 12px;
-}
-QTabBar::tab {
-    background: #e8e8ed;
-    color: #1d1d1f;
-    padding: 7px 14px;
-    margin-right: 4px;
-    border-top-left-radius: 10px;
-    border-top-right-radius: 10px;
-}
-QTabBar::tab:selected {
-    background: #ffffff;
-    color: #0071e3;
+    color: #6b7280;
 }
 QProgressBar {
-    background: #e8e8ed;
+    background: rgba(0, 0, 0, 0.05);
     border: none;
-    border-radius: 5px;
-    text-align: center;
-    color: #1d1d1f;
+    border-radius: 4px;
     height: 8px;
+    text-align: center;
 }
 QProgressBar::chunk {
     background: #0071e3;
-    border-radius: 5px;
+    border-radius: 4px;
 }
-QScrollArea {
-    border: none;
-    background: transparent;
-}
-QScrollArea > QWidget > QWidget {
-    background: transparent;
-}
+QScrollArea { border: none; background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
 QMenu {
     background: #ffffff;
-    border: 1px solid rgba(0, 0, 0, 0.08);
+    border: 1px solid rgba(0, 0, 0, 0.10);
     border-radius: 12px;
-    padding: 6px;
+    padding: 4px;
 }
-QMenu::item {
-    padding: 7px 18px;
-    border-radius: 8px;
-}
-QMenu::item:selected {
-    background: rgba(0, 113, 227, 0.12);
-    color: #0071e3;
-}
-QSplitter::handle {
-    background: #e8e8ed;
-}
+QMenu::item { padding: 8px 12px; border-radius: 8px; }
+QMenu::item:selected { background: rgba(0, 113, 227, 0.10); color: #0071e3; }
+QTreeView#TaskTree::item, QTreeView#GanttTree::item { min-height: 40px; padding: 6px 8px; }

@@ -42,8 +42,8 @@ class DayCell(QWidget):
         self.is_today = False
         self.is_selected = False
         self.is_weekend = False
-        self.marks: list[str] = []
-        self.setMinimumHeight(58)
+        self.marks: list[tuple[str, str]] = []
+        self.setMinimumHeight(88)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -58,7 +58,7 @@ class DayCell(QWidget):
         is_today: bool,
         is_selected: bool,
         is_weekend: bool,
-        marks: list[str],
+        marks: list[tuple[str, str]],
     ) -> None:
         self.iso = iso
         self.day = day
@@ -85,36 +85,36 @@ class DayCell(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(qcolor(colors["accent_soft"]))
             painter.drawRoundedRect(rect, 10, 10)
-        elif self.in_month:
+        painter.setPen(QPen(qcolor(colors["accent"] if self.is_today else colors["border_subtle"]), 1))
+        fill = qcolor(colors["accent_soft"] if self.is_today else colors["card"])
+        if not self.in_month:
+            fill.setAlpha(0)
             painter.setPen(Qt.PenStyle.NoPen)
-            fill = qcolor(colors["card"])
-            fill.setAlpha(90 if current_theme() == "dark" else 160)
-            painter.setBrush(fill)
-            painter.drawRoundedRect(rect, 10, 10)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, 8, 8)
 
-        day_color = qcolor(colors["text"] if self.in_month else colors["text_tertiary"])
-        if self.in_month and self.is_weekend and not self.is_today:
-            day_color = qcolor(colors["weekend"])
-        if self.is_today:
-            day_color = QColor("#ffffff")
+        day_color = qcolor(colors["accent"] if self.is_today else (colors["text"] if self.in_month else colors["text_tertiary"]))
         font = QFont(self.font())
         font.setPointSize(11)
-        font.setBold(self.is_today or self.is_selected)
+        font.setBold(True)
         painter.setFont(font)
-        badge = QRect(rect.left() + 8, rect.top() + 6, 22, 22)
-        if self.is_today:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(qcolor(colors["today"]))
-            painter.drawEllipse(badge)
         painter.setPen(day_color)
-        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(self.day) if self.day else "")
+        painter.drawText(QRect(rect.left() + 6, rect.top() + 4, rect.width() - 12, 16), Qt.AlignmentFlag.AlignLeft, str(self.day) if self.day else "")
 
-        y = rect.top() + 34
-        for color in self.marks:
+        y = rect.top() + 22
+        chip_font = QFont(self.font())
+        chip_font.setPointSize(9)
+        painter.setFont(chip_font)
+        for label, color in self.marks[:3]:
+            chip = QRect(rect.left() + 4, y, rect.width() - 8, 16)
             painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(qcolor("#ffffff" if current_theme() != "dark" else "#2a2a30"))
+            painter.drawRoundedRect(chip, 4, 4)
             painter.setBrush(qcolor(color))
-            painter.drawRoundedRect(rect.left() + 8, y, rect.width() - 16, 6, 3, 3)
-            y += 9
+            painter.drawEllipse(chip.left() + 4, chip.top() + 5, 6, 6)
+            painter.setPen(qcolor(colors["text"]))
+            painter.drawText(chip.adjusted(14, 0, -2, 0), Qt.AlignmentFlag.AlignVCenter, label)
+            y += 18
         painter.end()
 
 
@@ -183,8 +183,12 @@ class MonthCalendar(QFrame):
         self.day_label.setObjectName("Muted")
         self.task_list = QListWidget()
         self.task_list.setMinimumHeight(72)
-        self.task_list.setMaximumHeight(120)
+        self.task_list.setMaximumHeight(140)
         self.task_list.itemDoubleClicked.connect(self._activate_task)
+        self.task_cards = QVBoxLayout()
+        self.task_cards.setSpacing(8)
+        self.task_card_host = QWidget()
+        self.task_card_host.setLayout(self.task_cards)
         self.empty_state = EmptyState("这一天还没有任务，换一天看看，或去任务页新建。")
         self.empty_state.hide()
 
@@ -195,7 +199,9 @@ class MonthCalendar(QFrame):
         layout.addLayout(weekday_row)
         layout.addWidget(grid_host)
         layout.addWidget(self.day_label)
+        layout.addWidget(self.task_card_host)
         layout.addWidget(self.task_list)
+        self.task_list.hide()
         layout.addWidget(self.empty_state)
         self.refresh_theme()
         self._rebuild()
@@ -218,19 +224,41 @@ class MonthCalendar(QFrame):
     def show_tasks(self, day: str, tasks: list[dict]) -> None:
         self.day_label.setText(f"{day} 的任务")
         self.task_list.clear()
+        while self.task_cards.count():
+            item = self.task_cards.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
         if not tasks:
-            self.task_list.hide()
-            self.empty_state.setText(f"{day} 没有任务。可以换一天看看，或去任务页新建。")
+            self.task_card_host.hide()
+            self.empty_state.setText("这一天还没有任务")
             self.empty_state.show()
             return
         self.empty_state.hide()
-        self.task_list.show()
+        self.task_card_host.show()
         for task in tasks:
             status = TASK_STATUS_LABELS.get(task.get("status"), task.get("status") or "")
             project = task.get("project_name") or ""
             item = QListWidgetItem(f"{project} · {task['name']}  [{status}]")
             item.setData(Qt.ItemDataRole.UserRole, int(task["id"]))
             self.task_list.addItem(item)
+            card = QFrame()
+            card.setObjectName("DayTaskCard")
+            color = TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(10, 8, 10, 8)
+            dot = QLabel("●")
+            dot.setStyleSheet(f"color: {color}; background: transparent;")
+            name = QLabel(f"{project} · {task['name']}" if project else task["name"])
+            badge = QLabel(status)
+            badge.setStyleSheet(
+                f"color: {color}; background: {color}22; border-radius: 6px; padding: 2px 8px; font-weight: 600;"
+            )
+            row.addWidget(dot)
+            row.addWidget(name, 1)
+            row.addWidget(badge)
+            card.mouseDoubleClickEvent = lambda _e, tid=int(task["id"]): self.taskActivated.emit(tid)  # type: ignore[method-assign]
+            self.task_cards.addWidget(card)
 
     def go_today(self) -> None:
         today = today_local()
@@ -307,10 +335,11 @@ class MonthCalendar(QFrame):
                     current = date(next_year, next_month, day_num - days_in_month)
             assert current is not None
             marks = []
-            for task in self._tasks_on(current):
-                marks.append(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93"))
-            if not marks and current.isoformat() in self._deadlines:
-                marks.append("#0071e3")
+            if in_month:
+                for task in self._tasks_on(current):
+                    project = task.get("project_name") or ""
+                    label = f"{project}·{task.get('name')}" if project else str(task.get("name") or "")
+                    marks.append((label, TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")))
             cell.configure(
                 iso=current.isoformat(),
                 day=current.day,

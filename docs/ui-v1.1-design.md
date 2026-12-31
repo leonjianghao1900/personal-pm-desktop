@@ -2,19 +2,26 @@
 
 面向 macOS / Windows 的原生 Qt Widgets 界面。目标是接近系统应用的层级、留白和材质，同时保持离线与现有数据契约不变。
 
-## 配色 token
+## 配色 token（对齐应龙·云）
 
-| Token | 浅色 | 深色 |
-| --- | --- | --- |
-| 页面背景 `bg` | `#f5f5f7` | `#1c1c1e` |
-| 卡片 `card` | `#ffffff` | `#2c2c2e` |
-| 侧边栏 `sidebar` | `#ececf1` | `#242426` |
-| 主文字 `text` | `#1d1d1f` | `#f5f5f7` |
-| 次要文字 `text_secondary` | `#6e6e73` | `#98989d` |
-| 强调色 `accent` | `#0071e3` | `#0a84ff` |
-| 选中胶囊 `accent_soft` | `rgba(0,113,227,0.14)` | `rgba(10,132,255,0.22)` |
-| 边框 `border` | `#d2d2d7` | `#3a3a3c` |
-| 周末弱化 `weekend` | `#8e8e93` | `#8e8e93` |
+来源：`personal-pm-web` 的 `frontend/tailwind.config.js` 与 `frontend/src/style.css`。
+
+| Token | 值 |
+| --- | --- |
+| 主色 apple-blue | `#0071e3` |
+| 成功 apple-green | `#34c759` |
+| 警告 apple-orange | `#ff9500` |
+| 危险 apple-red | `#ff3b30` |
+| 取消 apple-purple | `#af52de` |
+| 浅色页面字色 | `#1d1d1f` |
+| 深色页面字色 | `#e6e6ea` |
+| 浅色玻璃底 | `rgba(255,255,255,0.65)` |
+| 深色玻璃底 | `rgba(28,28,32,0.72)` |
+| 浅色页背景 | `#f5f5f7` → `#ececf1` |
+| 深色页背景 | `#0e0e10` → `#1a1a1d` |
+| 圆角 | 8 / 12 / 16（rounded-lg / xl / 2xl） |
+| 阴影 | `0 8px 32px rgba(0,0,0,0.08)` |
+| 字号 | 页面 20、分区 18、正文 14、辅助 12、KPI 30 |
 
 实现见 `src/pmdesktop/ui/tokens.py` 与 `src/pmdesktop/ui/themes/*.qss`。
 

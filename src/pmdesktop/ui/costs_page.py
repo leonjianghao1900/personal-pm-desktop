@@ -35,8 +35,10 @@ class CostsPage(QWidget):
         self.services = services
         self.workspace_id: int | None = None
 
-        heading = QLabel("费用")
+        heading = QLabel("费用记录")
         heading.setObjectName("PageTitle")
+        subtitle = QLabel("记录每一笔支出，按项目 / 类别 / 月份统计")
+        subtitle.setObjectName("PageSubtitle")
         self.card_total = MetricCard("总支出")
         self.card_count = MetricCard("笔数")
         self.card_month = MetricCard("本月")
@@ -80,6 +82,7 @@ class CostsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
+        layout.addWidget(subtitle)
         layout.addLayout(cards)
         layout.addLayout(toolbar)
         layout.addLayout(charts)
@@ -88,8 +91,8 @@ class CostsPage(QWidget):
 
     def apply_theme(self, theme: str) -> None:
         if theme == "dark":
-            self.trend.set_theme_colors(bar="#0a84ff", axis="#98989d", text="#f5f5f7")
-            self.pie.set_theme_colors(text="#f5f5f7", muted="#98989d")
+            self.trend.set_theme_colors(bar="#0071e3", axis="#9ca3af", text="#e6e6ea")
+            self.pie.set_theme_colors(text="#e6e6ea", muted="#9ca3af")
         else:
             self.trend.set_theme_colors(bar="#0071e3", axis="#8e8e93", text="#1d1d1f")
             self.pie.set_theme_colors(text="#1d1d1f", muted="#8e8e93")

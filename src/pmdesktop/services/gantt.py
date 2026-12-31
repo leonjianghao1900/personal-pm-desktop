@@ -9,8 +9,8 @@ from pmdesktop.repository.connection import Database
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.tasks import TaskService
 
-ROW_HEIGHT = 28
-HEADER_HEIGHT = 44
+ROW_HEIGHT = 40
+HEADER_HEIGHT = 48
 DAY_PX = {"day": 36, "week": 18, "month": 8}
 ZOOM_MODES = ("day", "week", "month")
 
@@ -67,7 +67,7 @@ def visible_range(zoom: str, cursor: date) -> tuple[date, date]:
         start = start - timedelta(days=7)
         return start, start + timedelta(days=27)
     first = cursor.replace(day=1)
-    lead = first.weekday()  # Monday-first calendar grid
+    lead = (first.weekday() + 1) % 7  # Sunday-first, matching 应龙·云
     grid_start = first - timedelta(days=lead)
     return grid_start, grid_start + timedelta(days=41)
 
@@ -104,14 +104,14 @@ def bar_geometry(task: dict, range_start: date, zoom: str, row_index: int) -> di
     start, end = span
     x = date_to_x(start, range_start, zoom)
     width = max(((end - start).days + 1) * px_per_day(zoom) - 4, 8)
-    y = HEADER_HEIGHT + row_index * ROW_HEIGHT + 6
+    y = HEADER_HEIGHT + row_index * ROW_HEIGHT + 12
     return {
         "task_id": int(task["id"]),
         "x": x + 2,
         "y": y,
         "width": width,
-        "height": ROW_HEIGHT - 12,
-        "milestone": bool(task.get("is_milestone")),
+        "height": 16,
+        "milestone": bool(task.get("is_milestone")) or start == end,
         "progress": int(task.get("progress") or 0),
         "status": task.get("status") or "todo",
         "name": task.get("name") or "",
@@ -173,7 +173,7 @@ def apply_drag(
 
 def month_cells(cursor: date, today: date) -> list[dict]:
     first = cursor.replace(day=1)
-    lead = first.weekday()
+    lead = (first.weekday() + 1) % 7  # Sunday-first, matching 应龙·云
     grid_start = first - timedelta(days=lead)
     cells = []
     for index in range(42):
