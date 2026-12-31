@@ -2,89 +2,179 @@ QWidget {
     background: #1c1c1e;
     color: #f5f5f7;
     font-size: 13px;
+    font-family: "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
 }
 QMainWindow, QDialog {
     background: #1c1c1e;
 }
+QLabel, QCheckBox, QRadioButton, QWidget#CalendarDay {
+    background: transparent;
+}
 QFrame#SideBar {
-    background: #2c2c2e;
-    border-right: 1px solid #3a3a3c;
+    background: #242426;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-QFrame#TopBar {
-    background: #2c2c2e;
-    border-bottom: 1px solid #3a3a3c;
+QFrame#SideBar[chromeEffect="vibrancy"], QFrame#SideBar[chromeEffect="mica"], QFrame#SideBar[chromeEffect="acrylic"] {
+    background: transparent;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-QFrame#MetricCard {
+QFrame#MetricCard, QFrame#SurfaceCard {
     background: #2c2c2e;
-    border: 1px solid #3a3a3c;
-    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
 }
 QLabel#PageTitle {
-    font-size: 20px;
-    font-weight: 600;
+    font-size: 28px;
+    font-weight: 700;
+    padding-bottom: 4px;
 }
 QLabel#SectionTitle {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: 17px;
+    font-weight: 650;
+    padding-top: 8px;
+}
+QLabel#MetricLabel {
+    color: #98989d;
+    font-size: 12px;
+    font-weight: 500;
+    background: transparent;
 }
 QLabel#MetricValue {
-    font-size: 26px;
+    font-size: 28px;
     font-weight: 700;
+    background: transparent;
+}
+QLabel#Muted, QLabel#EmptyState {
+    color: #98989d;
+    background: transparent;
+}
+QLabel#EmptyState {
+    font-size: 13px;
+    padding: 20px;
+}
+QLabel#BrandTitle, QLabel#AboutTitle {
+    font-weight: 700;
+    background: transparent;
+}
+QLabel#AccountName {
+    font-size: 13px;
+    font-weight: 600;
+    background: transparent;
+}
+QLabel#AccountMeta {
+    font-size: 11px;
+    color: #98989d;
+    background: transparent;
 }
 QPushButton {
     background: #0a84ff;
     color: #ffffff;
     border: none;
-    border-radius: 6px;
-    padding: 6px 12px;
+    border-radius: 10px;
+    padding: 7px 14px;
+    font-weight: 600;
 }
 QPushButton:hover {
     background: #409cff;
+}
+QPushButton:pressed {
+    background: #0066d6;
+}
+QPushButton:disabled {
+    background: #3a3a3c;
+    color: #8e8e93;
 }
 QPushButton#NavButton {
     background: transparent;
     color: #f5f5f7;
     text-align: left;
     padding: 8px 12px;
+    border-radius: 12px;
+    font-weight: 500;
+}
+QPushButton#NavButton:hover {
+    background: rgba(255, 255, 255, 0.06);
 }
 QPushButton#NavButton:checked {
-    background: #1c3a5f;
+    background: rgba(10, 132, 255, 0.22);
     color: #64b5ff;
+    font-weight: 600;
 }
 QPushButton#SecondaryButton {
     background: #3a3a3c;
     color: #f5f5f7;
+    font-weight: 550;
+}
+QPushButton#SecondaryButton:hover {
+    background: #48484a;
+}
+QPushButton#SecondaryButton:pressed {
+    background: #2c2c2e;
+}
+QPushButton#TextButton {
+    background: transparent;
+    color: #0a84ff;
+    font-weight: 550;
+    padding: 6px 10px;
+}
+QPushButton#TextButton:hover {
+    background: rgba(10, 132, 255, 0.16);
+}
+QPushButton#TextButton:pressed {
+    background: rgba(10, 132, 255, 0.26);
+}
+QPushButton#AccountButton {
+    background: transparent;
+    color: #f5f5f7;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 12px;
+    font-weight: 500;
+}
+QPushButton#AccountButton:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+QPushButton#AccountButton:pressed {
+    background: rgba(255, 255, 255, 0.10);
 }
 QLineEdit, QComboBox, QTextEdit, QSpinBox, QDateEdit, QDateTimeEdit {
     background: #2c2c2e;
     border: 1px solid #3a3a3c;
-    border-radius: 6px;
-    padding: 6px;
+    border-radius: 10px;
+    padding: 7px 10px;
     color: #f5f5f7;
+    selection-background-color: #0a84ff;
 }
-QTableWidget, QTreeView, QListWidget, QHeaderView::section {
+QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QSpinBox:focus, QDateEdit:focus {
+    border: 1px solid #0a84ff;
+}
+QTableWidget, QTreeView, QListWidget, QTableView, QHeaderView::section {
     background: #2c2c2e;
     color: #f5f5f7;
     gridline-color: #3a3a3c;
     alternate-background-color: #1c1c1e;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
 }
 QHeaderView::section {
     background: #3a3a3c;
     color: #f5f5f7;
     border: none;
-    padding: 6px;
+    padding: 8px;
+    font-weight: 600;
 }
 QTabWidget::pane {
-    border: 1px solid #3a3a3c;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     background: #2c2c2e;
+    border-radius: 12px;
 }
 QTabBar::tab {
     background: #3a3a3c;
     color: #f5f5f7;
-    padding: 6px 12px;
+    padding: 7px 14px;
     margin-right: 4px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
 }
 QTabBar::tab:selected {
     background: #2c2c2e;
@@ -93,31 +183,36 @@ QTabBar::tab:selected {
 QProgressBar {
     background: #3a3a3c;
     border: none;
-    border-radius: 4px;
+    border-radius: 5px;
     text-align: center;
     color: #f5f5f7;
-    height: 10px;
+    height: 8px;
 }
 QProgressBar::chunk {
     background: #0a84ff;
-    border-radius: 4px;
-}
-QCalendarWidget QWidget {
-    background: #2c2c2e;
-    color: #f5f5f7;
-}
-QCalendarWidget QAbstractItemView {
-    background: #2c2c2e;
-    color: #f5f5f7;
-    selection-background-color: #0a84ff;
-    selection-color: #ffffff;
+    border-radius: 5px;
 }
 QScrollArea {
     border: none;
+    background: transparent;
 }
-QLabel#Muted {
-    color: #98989d;
+QScrollArea > QWidget > QWidget {
+    background: transparent;
 }
-QLabel#BrandTitle, QLabel#AboutTitle {
-    font-weight: 700;
+QMenu {
+    background: #2c2c2e;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    padding: 6px;
+}
+QMenu::item {
+    padding: 7px 18px;
+    border-radius: 8px;
+}
+QMenu::item:selected {
+    background: rgba(10, 132, 255, 0.22);
+    color: #64b5ff;
+}
+QSplitter::handle {
+    background: #3a3a3c;
 }

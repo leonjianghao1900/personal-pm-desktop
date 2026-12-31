@@ -10,6 +10,8 @@ from pmdesktop import __version__
 
 LATEST_RELEASE_URL = "https://api.github.com/repos/leonjianghao1900/personal-pm-desktop/releases/latest"
 USER_AGENT = f"personal-pm-desktop/{__version__}"
+NEW_ASSET_PREFIXES = ("Yinglong-", "Yinglong.")
+LEGACY_ASSET_PREFIXES = ("PersonalPMDesktop-", "PersonalPMDesktop.")
 
 
 class UpdateCheckError(ValueError):
@@ -32,6 +34,20 @@ def is_newer(latest: str, current: str) -> bool:
     return parse_version(latest) > parse_version(current)
 
 
+def is_recognized_asset(name: str) -> bool:
+    value = name or ""
+    return value.startswith(NEW_ASSET_PREFIXES) or value.startswith(LEGACY_ASSET_PREFIXES)
+
+
+def matching_release_assets(assets: list[dict] | None) -> list[str]:
+    names: list[str] = []
+    for asset in assets or []:
+        name = str(asset.get("name") or "")
+        if is_recognized_asset(name):
+            names.append(name)
+    return names
+
+
 def check_latest_release(*, timeout: float = 5.0, opener=None) -> dict:
     request = Request(
         LATEST_RELEASE_URL,
@@ -52,6 +68,7 @@ def check_latest_release(*, timeout: float = 5.0, opener=None) -> dict:
         raise UpdateCheckError("无法连接更新服务器，请检查网络后重试") from exc
     tag = str(payload.get("tag_name") or "")
     latest = _tag_to_version(tag) if tag else None
+    assets = matching_release_assets(payload.get("assets") if isinstance(payload.get("assets"), list) else [])
     return {
         "current_version": __version__,
         "latest_version": latest,
@@ -59,4 +76,5 @@ def check_latest_release(*, timeout: float = 5.0, opener=None) -> dict:
         "has_update": bool(latest and is_newer(latest, __version__)),
         "release_url": payload.get("html_url") or "https://github.com/leonjianghao1900/personal-pm-desktop/releases",
         "release_notes": payload.get("body"),
+        "asset_names": assets,
     }

@@ -110,7 +110,7 @@ def test_update_check_is_opt_in_and_handles_offline(monkeypatch):
 def test_update_check_reads_latest_tag(monkeypatch):
     class FakeResponse:
         def read(self):
-            return b'{"tag_name":"v9.9.9","html_url":"https://example.com/release","body":"notes"}'
+            return b'{"tag_name":"v9.9.9","html_url":"https://example.com/release","body":"notes","assets":[{"name":"PersonalPMDesktop-9.9.9-macos-arm64.dmg"},{"name":"Yinglong-9.9.9-windows-x64.zip"}]}'
 
         def __enter__(self):
             return self
@@ -126,6 +126,8 @@ def test_update_check_reads_latest_tag(monkeypatch):
     result = check_latest_release()
     assert result["latest_version"] == "9.9.9"
     assert result["has_update"] is True
+    assert "PersonalPMDesktop-9.9.9-macos-arm64.dmg" in result["asset_names"]
+    assert "Yinglong-9.9.9-windows-x64.zip" in result["asset_names"]
 
 
 def test_duplicate_email_rejected(admin_env):

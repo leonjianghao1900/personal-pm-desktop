@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -34,6 +35,9 @@ from pmdesktop.services.gantt import (
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.task_dialog import TaskDialog
 from pmdesktop.ui.export_excel import export_project_excel
+from pmdesktop.ui.layout import polish_page
+from pmdesktop.ui.theme import current_theme
+from pmdesktop.ui.tokens import palette
 from pmdesktop.util import today_local
 
 ZOOM_LABELS = (("day", "日"), ("week", "周"), ("month", "月"))
@@ -178,6 +182,7 @@ class GanttPage(QWidget):
         self.layout_data: dict = {}
         self.day_px = px_per_day("day")
         self._syncing = False
+        self._theme = current_theme()
 
         heading = QLabel("甘特图")
         heading.setObjectName("PageTitle")
@@ -223,6 +228,8 @@ class GanttPage(QWidget):
         self.tree.setRootIsDecorated(True)
         self.tree.clicked.connect(self._tree_clicked)
         self.tree.setHeaderHidden(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
 
         self.scene = QGraphicsScene(self)
         self.view = _GanttView(self.scene, self)
@@ -234,17 +241,23 @@ class GanttPage(QWidget):
         splitter.addWidget(self.tree)
         splitter.addWidget(self.view)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([280, 800])
+        splitter.setSizes([340, 760])
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
         layout.addLayout(toolbar)
         layout.addWidget(self.range_label)
         layout.addWidget(splitter, 1)
+        polish_page(self)
+        self.apply_theme(current_theme())
 
         self.tree.verticalScrollBar().valueChanged.connect(self._sync_from_tree)
         self.view.verticalScrollBar().valueChanged.connect(self._sync_from_view)
         self.set_zoom("day")
+
+    def apply_theme(self, theme: str) -> None:
+        self._theme = theme
+        self._rebuild()
 
     def reload(self, workspace_id: int | None, project_id: int | None = None) -> None:
         self.workspace_id = workspace_id
@@ -377,6 +390,8 @@ class GanttPage(QWidget):
             nodes[int(task["id"])] = name
         self.tree.expandAll()
         self.tree.resizeColumnToContents(0)
+        self.tree.resizeColumnToContents(1)
+        self.tree.setMinimumWidth(300)
 
     def _draw_timeline(self, layout: dict) -> None:
         width = max(layout["scene_width"], 400)
@@ -388,25 +403,27 @@ class GanttPage(QWidget):
             return
         day_px = layout["px_per_day"]
         days = (range_end - range_start).days + 1
-        header_brush = QBrush(QColor("#f5f5f7"))
+        colors = palette(self._theme)
+        header_brush = QBrush(QColor(colors["bg"]))
         self.scene.addRect(0, 0, width, HEADER_HEIGHT, QPen(Qt.PenStyle.NoPen), header_brush)
         for offset in range(days):
             day = date.fromordinal(range_start.toordinal() + offset)
             x = offset * day_px
             if self.zoom == "week" and day.weekday() != 0 and offset != 0:
-                pen = QPen(QColor("#e8e8ed"))
+                pen = QPen(QColor(colors["border_subtle"]))
             else:
-                pen = QPen(QColor("#d2d2d7"))
+                pen = QPen(QColor(colors["border"]))
             self.scene.addLine(x, 0, x, height, pen)
             label = day.strftime("%m-%d") if self.zoom == "day" or day.weekday() == 0 else ""
             if self.zoom == "week" and day.weekday() == 0:
                 label = day.strftime("%m-%d")
             if label:
                 text = self.scene.addText(label)
+                text.setDefaultTextColor(QColor(colors["text_secondary"]))
                 text.setPos(x + 2, 10)
         for index in range(layout["row_count"] + 1):
             y = HEADER_HEIGHT + index * ROW_HEIGHT
-            self.scene.addLine(0, y, width, y, QPen(QColor("#ececf0")))
+            self.scene.addLine(0, y, width, y, QPen(QColor(colors["border_subtle"])))
         if layout.get("today_x") is not None:
             today_x = float(layout["today_x"])
             self.scene.addLine(today_x, 0, today_x, height, QPen(QColor("#ff3b30"), 2))
@@ -426,20 +443,23 @@ class GanttPage(QWidget):
         width = cell_w * 7
         height = HEADER_HEIGHT + cell_h * 6
         self.scene.setSceneRect(0, 0, width, height)
+        colors = palette(self._theme)
         weekdays = ["一", "二", "三", "四", "五", "六", "日"]
         for index, label in enumerate(weekdays):
             text = self.scene.addText(label)
+            text.setDefaultTextColor(QColor(colors["text_secondary"]))
             text.setPos(index * cell_w + 8, 10)
         today = today_local()
         for index, cell in enumerate(layout.get("month_cells") or []):
             row, column = divmod(index, 7)
             x = column * cell_w
             y = HEADER_HEIGHT + row * cell_h
-            fill = QColor("#fff5f5") if cell.get("is_today") else QColor("#ffffff")
+            fill = QColor(colors["accent_soft"]) if cell.get("is_today") else QColor(colors["card"])
             if not cell.get("in_month"):
-                fill = QColor("#f5f5f7")
-            self.scene.addRect(x, y, cell_w, cell_h, QPen(QColor("#d2d2d7")), QBrush(fill))
+                fill = QColor(colors["bg"])
+            self.scene.addRect(x, y, cell_w, cell_h, QPen(QColor(colors["border"])), QBrush(fill))
             day_text = self.scene.addText(str(cell.get("day")))
+            day_text.setDefaultTextColor(QColor(colors["text"]))
             day_text.setPos(x + 6, y + 4)
             if cell.get("is_today"):
                 self.scene.addLine(x + cell_w - 2, y, x + cell_w - 2, y + cell_h, QPen(QColor("#ff3b30"), 2))

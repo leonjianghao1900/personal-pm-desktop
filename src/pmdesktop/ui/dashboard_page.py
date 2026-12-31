@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
 )
 
 from pmdesktop.services.workspace import WorkspaceServices
+from pmdesktop.ui.layout import polish_page
+from pmdesktop.ui.widgets.empty_state import EmptyState
 from pmdesktop.ui.widgets.expense_chart import ExpenseBarChart
 from pmdesktop.ui.widgets.metric_card import MetricCard
 from pmdesktop.ui.widgets.month_calendar import MonthCalendar
@@ -39,6 +41,7 @@ class DashboardPage(QWidget):
         self.card_delayed = MetricCard("延期任务")
         self.card_spend = MetricCard("本月支出")
         cards = QHBoxLayout()
+        cards.setSpacing(12)
         for card in (self.card_projects, self.card_active, self.card_delayed, self.card_spend):
             cards.addWidget(card)
 
@@ -49,12 +52,20 @@ class DashboardPage(QWidget):
         progress_title = QLabel("项目进度")
         progress_title.setObjectName("SectionTitle")
         self.progress_host = QVBoxLayout()
+        self.progress_host.setSpacing(10)
         progress_wrap = QWidget()
         progress_wrap.setLayout(self.progress_host)
+        self.progress_empty = EmptyState("还没有项目。去项目页创建第一个示例项目吧。")
 
         trend_title = QLabel("月度费用趋势")
         trend_title.setObjectName("SectionTitle")
+        chart_card = QFrame()
+        chart_card.setObjectName("SurfaceCard")
+        chart_layout = QVBoxLayout(chart_card)
+        chart_layout.setContentsMargins(12, 8, 12, 12)
         self.chart = ExpenseBarChart()
+        self.chart.set_empty_text("还没有费用记录")
+        chart_layout.addWidget(self.chart)
 
         body = QWidget()
         body_layout = QVBoxLayout(body)
@@ -63,9 +74,11 @@ class DashboardPage(QWidget):
         body_layout.addWidget(self.calendar)
         body_layout.addWidget(progress_title)
         body_layout.addWidget(progress_wrap)
+        body_layout.addWidget(self.progress_empty)
         body_layout.addWidget(trend_title)
-        body_layout.addWidget(self.chart)
+        body_layout.addWidget(chart_card)
         body_layout.addStretch()
+        polish_page(body)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -83,8 +96,10 @@ class DashboardPage(QWidget):
             self.card_delayed.set_value("—")
             self.card_spend.set_value("—")
             self.calendar.set_deadlines(set())
+            self.calendar.set_tasks([])
             self.calendar.show_tasks(today_local().isoformat(), [])
             self.chart.set_data([])
+            self.progress_empty.show()
             return
         overview = self.services.dashboard.overview(workspace_id)
         self.card_projects.set_value(str(overview["project_count"]))
@@ -92,14 +107,12 @@ class DashboardPage(QWidget):
         self.card_delayed.set_value(str(overview["delayed_task_count"]))
         self.card_spend.set_value(f"¥{overview['this_month_cost']:.2f}")
         self.calendar.set_deadlines(self.services.dashboard.deadline_dates(workspace_id))
+        self.calendar.set_tasks(self.services.tasks.list(workspace_id))
         selected = self.calendar.selected_iso()
         self._show_day(selected)
         for project in overview["projects"]:
             self.progress_host.addWidget(self._project_row(project))
-        if not overview["projects"]:
-            empty = QLabel("还没有项目。")
-            empty.setObjectName("Muted")
-            self.progress_host.addWidget(empty)
+        self.progress_empty.setVisible(not overview["projects"])
         self.chart.set_data(self.services.dashboard.monthly_expense_trend(workspace_id))
 
     def apply_theme(self, theme: str) -> None:
@@ -107,6 +120,7 @@ class DashboardPage(QWidget):
             self.chart.set_theme_colors(bar="#0a84ff", axis="#98989d", text="#f5f5f7")
         else:
             self.chart.set_theme_colors(bar="#0071e3", axis="#8e8e93", text="#1d1d1f")
+        self.calendar.refresh_theme()
 
     def _show_day(self, day: str) -> None:
         if self.workspace_id is None:
@@ -124,9 +138,9 @@ class DashboardPage(QWidget):
 
     def _project_row(self, project: dict) -> QWidget:
         frame = QFrame()
-        frame.setObjectName("MetricCard")
+        frame.setObjectName("SurfaceCard")
         color = QLabel("●")
-        color.setStyleSheet(f"color: {project['color']}; font-size: 16px;")
+        color.setStyleSheet(f"color: {project['color']}; font-size: 16px; background: transparent;")
         name = QLabel(project["name"])
         counts = QLabel(f"{project['task_done']}/{project['task_total']} 完成")
         counts.setObjectName("Muted")
@@ -145,6 +159,7 @@ class DashboardPage(QWidget):
         top.addStretch()
         top.addWidget(counts)
         layout = QVBoxLayout(frame)
+        layout.setContentsMargins(16, 14, 16, 14)
         layout.addLayout(top)
         layout.addWidget(bar)
         layout.addWidget(due)

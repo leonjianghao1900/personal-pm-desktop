@@ -21,6 +21,7 @@ from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.inbox_dialog import InboxDialog
 from pmdesktop.ui.dialogs.promote_dialog import PromoteDialog
+from pmdesktop.ui.layout import polish_page
 
 
 class InboxPage(QWidget):
@@ -81,6 +82,7 @@ class InboxPage(QWidget):
         layout.addLayout(quick_row)
         layout.addWidget(self.tabs)
         layout.addLayout(actions)
+        polish_page(self)
 
     def reload(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id

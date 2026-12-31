@@ -19,6 +19,7 @@ from pmdesktop.domain import PRIORITY_LABELS, TASK_STATUS_LABELS
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.task_dialog import TaskDialog
+from pmdesktop.ui.layout import polish_page
 
 COLUMNS = ["名称", "状态", "优先级", "开始", "结束", "进度", "里程碑", "附件"]
 
@@ -70,6 +71,7 @@ class TasksPage(QWidget):
         layout.addWidget(heading)
         layout.addLayout(toolbar)
         layout.addWidget(self.tree)
+        polish_page(self)
 
     def reload(self, workspace_id: int | None, project_id: int | None = None) -> None:
         self.workspace_id = workspace_id

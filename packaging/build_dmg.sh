@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build PersonalPMDesktop-<version>-macos-<arch>.dmg from dist/PersonalPMDesktop.app
+# Build Yinglong-<version>-macos-<arch>.dmg from dist/Yinglong.app
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,24 +23,24 @@ if [[ -z "${ARCH}" ]]; then
   esac
 fi
 
-APP="${ROOT}/dist/PersonalPMDesktop.app"
+APP="${ROOT}/dist/Yinglong.app"
 if [[ ! -d "${APP}" ]]; then
   echo "missing ${APP}; run packaging/build.py first" >&2
   exit 1
 fi
 
 STAGING="${ROOT}/dist/dmg-staging"
-DMG_NAME="PersonalPMDesktop-${VERSION}-macos-${ARCH}.dmg"
+DMG_NAME="Yinglong-${VERSION}-macos-${ARCH}.dmg"
 DMG_PATH="${ROOT}/dist/${DMG_NAME}"
 
 rm -rf "${STAGING}"
 mkdir -p "${STAGING}"
-cp -R "${APP}" "${STAGING}/PersonalPMDesktop.app"
+cp -R "${APP}" "${STAGING}/Yinglong.app"
 ln -s /Applications "${STAGING}/Applications"
 
 rm -f "${DMG_PATH}"
 hdiutil create \
-  -volname "PersonalPMDesktop" \
+  -volname "Yinglong" \
   -srcfolder "${STAGING}" \
   -ov \
   -format UDZO \

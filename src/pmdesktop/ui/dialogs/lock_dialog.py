@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.branding import APP_DISPLAY_NAME, load_app_icon
 from pmdesktop.services.auth import AuthService
+from pmdesktop.ui.layout import polish_dialog
 
 
 class LockDialog(QDialog):
@@ -49,6 +50,7 @@ class LockDialog(QDialog):
         layout.addWidget(hint)
         layout.addWidget(self.password)
         layout.addLayout(buttons)
+        polish_dialog(self)
 
     def _unlock(self) -> None:
         if not self.auth.verify_current_password(self.password.text()):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build 应龙桌面 (PersonalPMDesktop) with PyInstaller on Windows, macOS, or Linux."""
+"""Build 应龙桌面 (Yinglong) with PyInstaller on Windows, macOS, or Linux."""
 
 from __future__ import annotations
 
@@ -48,10 +48,10 @@ def run_pyinstaller() -> None:
 
 def expected_output() -> Path:
     if sys.platform == "darwin":
-        return ROOT / "dist" / "PersonalPMDesktop.app"
+        return ROOT / "dist" / "Yinglong.app"
     if sys.platform == "win32":
-        return ROOT / "dist" / "PersonalPMDesktop" / "PersonalPMDesktop.exe"
-    return ROOT / "dist" / "PersonalPMDesktop" / "PersonalPMDesktop"
+        return ROOT / "dist" / "Yinglong" / "Yinglong.exe"
+    return ROOT / "dist" / "Yinglong" / "Yinglong"
 
 
 def main(argv: list[str] | None = None) -> int:

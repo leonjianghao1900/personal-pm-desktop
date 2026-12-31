@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.cost_dialog import CostDialog
+from pmdesktop.ui.layout import polish_page
 from pmdesktop.ui.widgets.expense_chart import ExpenseBarChart
 from pmdesktop.ui.widgets.metric_card import MetricCard
 from pmdesktop.ui.widgets.pie_chart import CategoryPieChart
@@ -63,6 +64,7 @@ class CostsPage(QWidget):
 
         self.pie = CategoryPieChart()
         self.trend = ExpenseBarChart()
+        self.trend.set_empty_text("还没有费用记录")
         charts = QHBoxLayout()
         charts.addWidget(self.pie, 1)
         charts.addWidget(self.trend, 1)
@@ -82,6 +84,7 @@ class CostsPage(QWidget):
         layout.addLayout(toolbar)
         layout.addLayout(charts)
         layout.addWidget(self.table, 1)
+        polish_page(self)
 
     def apply_theme(self, theme: str) -> None:
         if theme == "dark":

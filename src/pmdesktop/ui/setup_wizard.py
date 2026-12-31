@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from pmdesktop.branding import APP_DISPLAY_NAME, brand_header, load_app_icon
 from pmdesktop.services.auth import AuthError, AuthService
+from pmdesktop.ui.layout import polish_dialog
 
 
 class SetupWizard(QDialog):
@@ -57,6 +58,8 @@ class SetupWizard(QDialog):
         layout.addWidget(intro)
         layout.addLayout(form)
         layout.addLayout(buttons)
+        polish_dialog(self)
+        self.resize(480, 380)
 
     def _submit(self) -> None:
         if self.password.text() != self.confirm.text():

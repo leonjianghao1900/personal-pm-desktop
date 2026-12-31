@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -40,13 +41,14 @@ from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.password_dialog import ChangePasswordDialog
 from pmdesktop.ui.dialogs.restore_admin_dialog import RestoreAdminPasswordDialog
 from pmdesktop.ui.dialogs.user_dialogs import CreateUserDialog, EditUserDialog, ResetPasswordDialog
+from pmdesktop.ui.layout import polish_page
 
 
 class PlaceholderPage(QWidget):
     def __init__(self, title: str, detail: str, parent=None):
         super().__init__(parent)
         heading = QLabel(title)
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        heading.setObjectName("PageTitle")
         body = QLabel(detail)
         body.setWordWrap(True)
         body.setObjectName("Muted")
@@ -54,13 +56,14 @@ class PlaceholderPage(QWidget):
         layout.addWidget(heading)
         layout.addWidget(body)
         layout.addStretch()
+        polish_page(self)
 
 
 class UnassignedPage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         heading = QLabel("等待分配工作区")
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        heading.setObjectName("PageTitle")
         body = QLabel("请联系管理员将你分配到一个工作区。在此之前无法查看项目数据。")
         body.setWordWrap(True)
         body.setObjectName("Muted")
@@ -68,6 +71,7 @@ class UnassignedPage(QWidget):
         layout.addWidget(heading)
         layout.addWidget(body)
         layout.addStretch()
+        polish_page(self)
 
 
 class SettingsPage(QWidget):
@@ -91,7 +95,7 @@ class SettingsPage(QWidget):
         self.workspace_id: int | None = None
         self.on_data_changed = None
         heading = QLabel("设置")
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        heading.setObjectName("PageTitle")
 
         about_title = QLabel("关于")
         about_title.setObjectName("SectionTitle")
@@ -100,7 +104,7 @@ class SettingsPage(QWidget):
         about_text = QVBoxLayout()
         about_name = QLabel(APP_DISPLAY_NAME_MIXED)
         about_name.setObjectName("AboutTitle")
-        about_name.setStyleSheet("font-size: 16px; font-weight: 700;")
+        about_name.setObjectName("AboutTitle")
         about_version = QLabel(about_version_text())
         about_version.setObjectName("AboutVersion")
         about_contract = QLabel(
@@ -197,7 +201,8 @@ class SettingsPage(QWidget):
         row3.addWidget(export_full)
         row3.addWidget(import_full)
 
-        layout = QVBoxLayout(self)
+        body = QWidget()
+        layout = QVBoxLayout(body)
         layout.addWidget(heading)
         layout.addWidget(about_title)
         layout.addLayout(about_row)
@@ -219,6 +224,13 @@ class SettingsPage(QWidget):
         layout.addLayout(row3)
         layout.addWidget(self.status)
         layout.addStretch()
+        polish_page(body)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
         self._load_idle_setting()
         self._refresh_admin_backup_controls()
 
@@ -497,7 +509,7 @@ class UsersPage(QWidget):
         self.users = users
         self.workspaces = workspaces
         heading = QLabel("用户")
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        heading.setObjectName("PageTitle")
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(["ID", "邮箱", "显示名", "角色", "工作区", "密码状态"])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -523,6 +535,7 @@ class UsersPage(QWidget):
         layout.addWidget(heading)
         layout.addLayout(buttons)
         layout.addWidget(self.table)
+        polish_page(self)
 
     def reload(self) -> None:
         records = self.users.list_all()
@@ -592,7 +605,7 @@ class WorkspacesPage(QWidget):
         self.auth = auth
         self.workspaces = workspaces
         heading = QLabel("工作区")
-        heading.setStyleSheet("font-size: 20px; font-weight: 600;")
+        heading.setObjectName("PageTitle")
         self.hint = QLabel("")
         self.hint.setObjectName("Muted")
         self.hint.setWordWrap(True)
@@ -625,6 +638,7 @@ class WorkspacesPage(QWidget):
         layout.addLayout(form)
         layout.addLayout(buttons)
         layout.addWidget(self.table)
+        polish_page(self)
 
     def reload(self) -> None:
         session = self.auth.session

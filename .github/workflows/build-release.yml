@@ -81,7 +81,7 @@ jobs:
         run: |
           DATA_DIR="${RUNNER_TEMP}/pmdesktop-smoke"
           mkdir -p "${DATA_DIR}"
-          ./dist/PersonalPMDesktop/PersonalPMDesktop.exe --smoke-test --data-dir "${DATA_DIR}"
+          ./dist/Yinglong/Yinglong.exe --smoke-test --data-dir "${DATA_DIR}"
 
       - name: Package portable zip
         shell: bash
@@ -91,8 +91,8 @@ jobs:
           import shutil
           from pathlib import Path
           version = os.environ["APP_VERSION"]
-          archive = Path("dist") / f"PersonalPMDesktop-{version}-windows-x64"
-          shutil.make_archive(str(archive), "zip", root_dir="dist", base_dir="PersonalPMDesktop")
+          archive = Path("dist") / f"Yinglong-{version}-windows-x64"
+          shutil.make_archive(str(archive), "zip", root_dir="dist", base_dir="Yinglong")
           print(str(archive) + ".zip")
           PY
         env:
@@ -117,7 +117,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
-          $setup = "dist\PersonalPMDesktop-Setup-$version.exe"
+          $setup = "dist\Yinglong-Setup-$version.exe"
           if (-not (Test-Path $setup)) {
             throw "missing $setup"
           }
@@ -127,8 +127,8 @@ jobs:
         with:
           name: windows-artifacts
           path: |
-            dist/PersonalPMDesktop-*-windows-x64.zip
-            dist/PersonalPMDesktop-Setup-*.exe
+            dist/Yinglong-*-windows-x64.zip
+            dist/Yinglong-Setup-*.exe
           if-no-files-found: error
 
   macos-arm64-build:
@@ -154,7 +154,7 @@ jobs:
           python -m pip install -U pip
           python -m pip install -e ".[packaging]"
 
-      - name: Build PersonalPMDesktop.app
+      - name: Build Yinglong.app
         run: python packaging/build.py
 
       - name: Packaged smoke test
@@ -163,16 +163,29 @@ jobs:
         run: |
           DATA_DIR="${RUNNER_TEMP}/pmdesktop-smoke"
           mkdir -p "${DATA_DIR}"
-          ./dist/PersonalPMDesktop.app/Contents/MacOS/PersonalPMDesktop --smoke-test --data-dir "${DATA_DIR}"
+          ./dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test --data-dir "${DATA_DIR}"
 
       - name: Build DMG
         run: bash packaging/build_dmg.sh
+
+      - name: Capture native UI screenshots
+        run: |
+          mkdir -p screenshot-artifacts
+          python packaging/capture_screenshots.py --out screenshot-artifacts --native || python packaging/capture_screenshots.py --out screenshot-artifacts
+        continue-on-error: true
+
+      - name: Upload macOS UI screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-ui-screenshots
+          path: screenshot-artifacts/*.png
+          if-no-files-found: warn
 
       - name: Upload macOS arm64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-arm64-artifacts
-          path: dist/PersonalPMDesktop-*-macos-arm64.dmg
+          path: dist/Yinglong-*-macos-arm64.dmg
           if-no-files-found: error
 
   macos-x86_64-build:
@@ -198,7 +211,7 @@ jobs:
           python -m pip install -U pip
           python -m pip install -e ".[packaging]"
 
-      - name: Build PersonalPMDesktop.app
+      - name: Build Yinglong.app
         run: python packaging/build.py
 
       - name: Packaged smoke test
@@ -207,7 +220,7 @@ jobs:
         run: |
           DATA_DIR="${RUNNER_TEMP}/pmdesktop-smoke"
           mkdir -p "${DATA_DIR}"
-          ./dist/PersonalPMDesktop.app/Contents/MacOS/PersonalPMDesktop --smoke-test --data-dir "${DATA_DIR}"
+          ./dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test --data-dir "${DATA_DIR}"
 
       - name: Build DMG
         run: bash packaging/build_dmg.sh
@@ -216,7 +229,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-x86_64-artifacts
-          path: dist/PersonalPMDesktop-*-macos-x86_64.dmg
+          path: dist/Yinglong-*-macos-x86_64.dmg
           if-no-files-found: error
 
   release:

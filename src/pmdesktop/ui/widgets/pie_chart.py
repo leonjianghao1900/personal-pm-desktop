@@ -32,7 +32,7 @@ class CategoryPieChart(QWidget):
         rect = self.rect().adjusted(12, 12, -12, -12)
         if not self._rows:
             painter.setPen(self._muted)
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "暂无费用数据")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "还没有费用记录")
             painter.end()
             return
 

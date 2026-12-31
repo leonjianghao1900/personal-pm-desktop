@@ -14,6 +14,7 @@ class ExpenseBarChart(QWidget):
         self._bar = QColor("#0071e3")
         self._axis = QColor("#8e8e93")
         self._text = QColor("#1d1d1f")
+        self._empty_text = "暂无费用数据"
         self.setMinimumHeight(180)
 
     def set_theme_colors(self, *, bar: str, axis: str, text: str) -> None:
@@ -22,9 +23,16 @@ class ExpenseBarChart(QWidget):
         self._text = QColor(text)
         self.update()
 
+    def set_empty_text(self, text: str) -> None:
+        self._empty_text = text
+        self.update()
+
     def set_data(self, rows: list[dict]) -> None:
         self._rows = list(rows)
         self.update()
+
+    def _has_values(self) -> bool:
+        return any(float(row.get("total") or 0) > 0 for row in self._rows)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         del event
@@ -32,9 +40,9 @@ class ExpenseBarChart(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.rect().adjusted(12, 12, -12, -12)
         painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
-        if not self._rows:
+        if not self._has_values():
             painter.setPen(self._axis)
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "暂无费用数据")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self._empty_text)
             painter.end()
             return
 
