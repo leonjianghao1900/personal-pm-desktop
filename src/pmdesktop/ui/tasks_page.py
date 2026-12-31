@@ -28,6 +28,7 @@ from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.task_dialog import TaskDialog
 from pmdesktop.ui.layout import polish_page
 from pmdesktop.ui.tokens import STATUS_BADGE
+from pmdesktop.ui.widgets.badge_delegate import ROLE_PRIORITY, ROLE_PROGRESS, ROLE_STATUS, BadgeDelegate
 from pmdesktop.util import today_local
 
 COLUMNS = ["名称", "状态", "优先级", "开始", "结束", "进度", "里程碑", "附件"]
@@ -85,14 +86,20 @@ class TasksPage(QWidget):
         self.board_btn.setCheckable(True)
         self.list_btn.clicked.connect(lambda: self._set_mode("list"))
         self.board_btn.clicked.connect(lambda: self._set_mode("board"))
+        segmented = QFrame()
+        segmented.setObjectName("Segmented")
+        segment_row = QHBoxLayout(segmented)
+        segment_row.setContentsMargins(3, 3, 3, 3)
+        segment_row.setSpacing(2)
+        segment_row.addWidget(self.list_btn)
+        segment_row.addWidget(self.board_btn)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.search, 2)
         toolbar.addWidget(self.project_filter, 1)
         toolbar.addWidget(self.status_filter)
         toolbar.addWidget(self.priority_filter)
-        toolbar.addWidget(self.list_btn)
-        toolbar.addWidget(self.board_btn)
+        toolbar.addWidget(segmented)
         toolbar.addWidget(create)
 
         self.model = QStandardItemModel(0, len(COLUMNS))
@@ -108,6 +115,10 @@ class TasksPage(QWidget):
         self.tree.customContextMenuRequested.connect(self._menu)
         self.tree.doubleClicked.connect(lambda *_: self._edit())
         self.tree.setColumnHidden(6, True)
+        self.tree.setItemDelegate(BadgeDelegate(status_column=1, priority_column=2, progress_column=5, parent=self.tree))
+        self.tree.setColumnWidth(1, 96)
+        self.tree.setColumnWidth(2, 88)
+        self.tree.setColumnWidth(5, 140)
 
         self.board_host = QWidget()
         self.board_layout = QHBoxLayout(self.board_host)
@@ -226,9 +237,11 @@ class TasksPage(QWidget):
             status_key = task.get("status") or "todo"
             label, fg, _bg = STATUS_BADGE.get(status_key, STATUS_BADGE["todo"])
             status = QStandardItem(label)
-            status.setForeground(QColor(fg))
+            status.setData(status_key, ROLE_STATUS)
             status.setEditable(False)
-            priority = QStandardItem(PRIORITY_LABELS.get(task.get("priority"), task.get("priority") or ""))
+            priority_key = task.get("priority") or "normal"
+            priority = QStandardItem(PRIORITY_LABELS.get(priority_key, priority_key))
+            priority.setData(priority_key, ROLE_PRIORITY)
             priority.setEditable(False)
             start = QStandardItem(_fmt_day(task.get("start_date")))
             end_text = _fmt_day(task.get("end_date"))
@@ -240,7 +253,9 @@ class TasksPage(QWidget):
             overdue = bool(task.get("end_date") and str(task.get("end_date"))[:10] < today and status_key not in {"done", "cancelled"})
             if overdue:
                 span.setForeground(QColor("#ff3b30"))
-            progress = QStandardItem(f"{int(task.get('progress') or 0)}%")
+            progress_value = int(task.get("progress") or 0)
+            progress = QStandardItem(f"{progress_value}%")
+            progress.setData(progress_value, ROLE_PROGRESS)
             progress.setEditable(False)
             milestone = QStandardItem("◆" if task.get("is_milestone") else "")
             milestone.setEditable(False)

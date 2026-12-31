@@ -1,11 +1,14 @@
 QWidget {
-    background: #f5f5f7;
+    background: transparent;
     color: #1d1d1f;
     font-size: 14px;
     font-family: "SF Pro Display", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
 }
 QMainWindow, QDialog {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #f5f5f7, stop:1 #ececf1);
+}
+QWidget#WindowRoot, QStackedWidget, QWidget#PageCanvas {
+    background: transparent;
 }
 QLabel, QCheckBox, QRadioButton, QWidget#CalendarDay {
     background: transparent;
@@ -79,7 +82,15 @@ QPushButton#NavButton:checked {
     color: #0071e3;
     font-weight: 600;
 }
+QFrame#Segmented {
+    background: rgba(0, 0, 0, 0.05);
+    border-radius: 10px;
+}
 QPushButton#SecondaryButton, QPushButton#SegmentButton {
+    background: transparent;
+    color: #6b7280;
+}
+QPushButton#SecondaryButton {
     background: rgba(0, 0, 0, 0.05);
     color: #1d1d1f;
 }
@@ -102,9 +113,10 @@ QPushButton#AccountButton {
 QPushButton#AccountButton:hover { background: rgba(0, 0, 0, 0.05); }
 QLineEdit, QComboBox, QTextEdit, QSpinBox, QDateEdit, QDateTimeEdit {
     background: rgba(255, 255, 255, 0.70);
-    border: 1px solid rgba(0, 0, 0, 0.10);
-    border-radius: 8px;
-    padding: 6px 10px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 10px;
+    padding: 7px 12px;
+    min-height: 20px;
     color: #1d1d1f;
 }
 QTableWidget, QTreeView, QListWidget, QTableView {
@@ -143,4 +155,6 @@ QMenu {
 }
 QMenu::item { padding: 8px 12px; border-radius: 8px; }
 QMenu::item:selected { background: rgba(0, 113, 227, 0.10); color: #0071e3; }
-QTreeView#TaskTree::item, QTreeView#GanttTree::item { min-height: 40px; padding: 6px 8px; }
+QTreeView#TaskTree::item { min-height: 40px; padding: 4px 8px; }
+QTreeView#GanttTree::item { min-height: 40px; max-height: 40px; padding: 0 8px; }
+QTreeView#GanttTree QHeaderView::section { min-height: 56px; }

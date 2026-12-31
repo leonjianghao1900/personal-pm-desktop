@@ -96,6 +96,8 @@ class CostsPage(QWidget):
         else:
             self.trend.set_theme_colors(bar="#0071e3", axis="#8e8e93", text="#1d1d1f")
             self.pie.set_theme_colors(text="#1d1d1f", muted="#8e8e93")
+        for card in (self.card_total, self.card_count, self.card_month, self.card_max):
+            card.refresh_theme()
 
     def reload(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id

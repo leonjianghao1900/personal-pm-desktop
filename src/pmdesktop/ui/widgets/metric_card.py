@@ -6,9 +6,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from pmdesktop.ui.icons import tinted_pixmap
 from pmdesktop.ui.theme import current_theme
-from pmdesktop.ui.tokens import METRIC_ICONS, palette
+from pmdesktop.ui.tokens import palette
 
 
 class Sparkline(QWidget):
@@ -55,29 +54,39 @@ class MetricCard(QFrame):
         super().__init__(parent)
         self.setObjectName("MetricCard")
         self._title = title
-        self.badge = QLabel()
-        self.badge.setFixedSize(32, 32)
+        emoji = {
+            "项目数": "📁",
+            "进行中任务": "🔵",
+            "延期任务": "⚠️",
+            "本月支出": "💰",
+            "总支出": "💰",
+            "笔数": "🧾",
+            "本月": "📅",
+            "单笔最高": "⬆️",
+        }.get(title, "•")
+        self.badge = QLabel(emoji)
+        self.badge.setFixedSize(18, 18)
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title = QLabel(title)
         self.title.setObjectName("MetricLabel")
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(4)
+        title_row.addWidget(self.badge)
+        title_row.addWidget(self.title, 1)
         self.value = QLabel("0")
         self.value.setObjectName("MetricValue")
         self.hint = QLabel("")
         self.hint.setObjectName("MetricHint")
         self.hint.hide()
         self.spark = Sparkline()
-        text = QVBoxLayout()
-        text.setContentsMargins(0, 0, 0, 0)
-        text.setSpacing(2)
-        text.addWidget(self.title)
+        text = QVBoxLayout(self)
+        text.setContentsMargins(16, 14, 16, 14)
+        text.setSpacing(4)
+        text.addLayout(title_row)
         text.addWidget(self.value)
         text.addWidget(self.hint)
         text.addWidget(self.spark)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(16, 14, 16, 14)
-        row.setSpacing(12)
-        row.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignTop)
-        row.addLayout(text, 1)
         self._apply_shadow(False)
         self.refresh_theme()
 
@@ -97,12 +106,13 @@ class MetricCard(QFrame):
 
     def refresh_theme(self) -> None:
         colors = palette(current_theme())
-        icon = METRIC_ICONS.get(self._title, "layout-dashboard")
-        pix = tinted_pixmap(icon, colors["accent"], 18)
-        self.badge.setPixmap(pix)
-        self.badge.setStyleSheet(
-            f"background: {colors['accent_soft']}; border-radius: 10px;"
-        )
+        value_color = colors["text"]
+        if self._title == "进行中任务":
+            value_color = "#0071e3"
+        elif self._title == "延期任务":
+            value_color = "#ff9500"
+        self.value.setStyleSheet(f"color: {value_color}; background: transparent; font-size: 30px; font-weight: 700;")
+        self.badge.setStyleSheet("background: transparent; font-size: 14px;")
 
     def enterEvent(self, event) -> None:  # noqa: N802
         self._apply_shadow(True)

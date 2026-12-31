@@ -62,7 +62,7 @@ def seed(context) -> None:
         workspace_id,
         project_a["id"],
         {
-            "name": "示例任务：需求整理",
+            "name": "需求整理",
             "status": "progress",
             "priority": "high",
             "start_date": f"{month}-01",
@@ -74,7 +74,7 @@ def seed(context) -> None:
         workspace_id,
         parent["id"],
         {
-            "name": "示例任务：访谈纪要",
+            "name": "访谈纪要",
             "status": "todo",
             "priority": "normal",
             "start_date": f"{month}-02",
@@ -85,7 +85,7 @@ def seed(context) -> None:
         workspace_id,
         project_a["id"],
         {
-            "name": "示例任务：界面走查",
+            "name": "界面走查",
             "status": "todo",
             "priority": "normal",
             "start_date": f"{month}-10",
@@ -97,7 +97,7 @@ def seed(context) -> None:
         workspace_id,
         project_a["id"],
         {
-            "name": "示例里程碑：评审",
+            "name": "评审",
             "status": "todo",
             "priority": "urgent",
             "start_date": f"{month}-20",
@@ -109,7 +109,7 @@ def seed(context) -> None:
         workspace_id,
         project_c["id"],
         {
-            "name": "示例任务：发布准备",
+            "name": "发布准备",
             "status": "done",
             "priority": "low",
             "start_date": f"{month}-06",
@@ -124,7 +124,7 @@ def seed(context) -> None:
         workspace_id,
         project_b["id"],
         {
-            "name": "示例任务：验收清单",
+            "name": "验收清单",
             "status": "delayed",
             "priority": "high",
             "start_date": f"{month}-02",
@@ -146,13 +146,29 @@ def seed(context) -> None:
         workspace_id,
         project_a["id"],
         {
-            "name": "示例任务：今日站会",
+            "name": "今日站会",
             "status": "progress",
             "start_date": today.isoformat(),
             "end_date": today.isoformat(),
             "progress": 10,
         },
     )
+    for name, status in (
+        ("风险核对", "todo"),
+        ("客户回访", "delayed"),
+        ("文档归档", "done"),
+    ):
+        services.tasks.create(
+            workspace_id,
+            project_a["id"],
+            {
+                "name": name,
+                "status": status,
+                "start_date": today.isoformat(),
+                "end_date": today.isoformat(),
+                "progress": 0 if status != "done" else 100,
+            },
+        )
     services.inbox.create(workspace_id, {"title": "示例点子：快捷筛选", "kind": "idea"})
 
 
@@ -192,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             workspaces=context.workspaces,
             attachments=context.attachments,
         )
-        window.resize(1280, 840)
+        window.resize(1360, 1120)
         window.show()
         QApplication.processEvents()
         for theme in THEMES:
@@ -201,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
             QApplication.processEvents()
             for page in PAGES:
                 window.show_page(page)
-                QApplication.processEvents()
+                for _ in range(6):
+                    QApplication.processEvents()
                 dest = out_dir / f"{page}-{theme}.png"
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 window.grab().save(str(dest), "PNG")
@@ -214,6 +231,19 @@ def main(argv: list[str] | None = None) -> int:
                     window.grab().save(str(board), "PNG")
                     print(f"wrote {board}")
                     tasks_page._set_mode("list")
+                if page == "gantt":
+                    gantt_page = window.pages["gantt"]
+                    gantt_page.set_zoom("week")
+                    QApplication.processEvents()
+                    timeline = out_dir / f"gantt-timeline-{theme}.png"
+                    window.grab().save(str(timeline), "PNG")
+                    print(f"wrote {timeline}")
+                    gantt_page.set_zoom("day")
+                    QApplication.processEvents()
+                    day_shot = out_dir / f"gantt-day-{theme}.png"
+                    window.grab().save(str(day_shot), "PNG")
+                    print(f"wrote {day_shot}")
+                    gantt_page.set_zoom("month")
         window.close()
         return 0
     finally:

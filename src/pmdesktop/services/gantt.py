@@ -10,7 +10,7 @@ from pmdesktop.services.errors import DomainError
 from pmdesktop.services.tasks import TaskService
 
 ROW_HEIGHT = 40
-HEADER_HEIGHT = 48
+HEADER_HEIGHT = 56
 DAY_PX = {"day": 36, "week": 18, "month": 8}
 ZOOM_MODES = ("day", "week", "month")
 
@@ -104,13 +104,13 @@ def bar_geometry(task: dict, range_start: date, zoom: str, row_index: int) -> di
     start, end = span
     x = date_to_x(start, range_start, zoom)
     width = max(((end - start).days + 1) * px_per_day(zoom) - 4, 8)
-    y = HEADER_HEIGHT + row_index * ROW_HEIGHT + 12
+    y = HEADER_HEIGHT + row_index * ROW_HEIGHT + 9
     return {
         "task_id": int(task["id"]),
         "x": x + 2,
         "y": y,
         "width": width,
-        "height": 16,
+        "height": 22,
         "milestone": bool(task.get("is_milestone")) or start == end,
         "progress": int(task.get("progress") or 0),
         "status": task.get("status") or "todo",

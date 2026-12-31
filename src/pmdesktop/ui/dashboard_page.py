@@ -104,9 +104,9 @@ class DashboardPage(QWidget):
         overview = self.services.dashboard.overview(workspace_id)
         self.card_projects.set_value(str(overview["project_count"]))
         self.card_active.set_value(str(overview["active_task_count"]))
-        self.card_active.value.setStyleSheet("color: #0071e3; background: transparent;")
         self.card_delayed.set_value(str(overview["delayed_task_count"]))
-        self.card_delayed.value.setStyleSheet("color: #ff9500; background: transparent;")
+        self.card_active.refresh_theme()
+        self.card_delayed.refresh_theme()
         self.card_spend.set_value(f"¥{overview['this_month_cost']:.2f}")
         self.calendar.set_deadlines(self.services.dashboard.deadline_dates(workspace_id))
         self.calendar.set_tasks(self.services.tasks.list(workspace_id))
@@ -123,6 +123,8 @@ class DashboardPage(QWidget):
         else:
             self.chart.set_theme_colors(bar="#0071e3", axis="#6b7280", text="#1d1d1f")
         self.calendar.refresh_theme()
+        for card in (self.card_projects, self.card_active, self.card_delayed, self.card_spend):
+            card.refresh_theme()
 
     def _show_day(self, day: str) -> None:
         if self.workspace_id is None:

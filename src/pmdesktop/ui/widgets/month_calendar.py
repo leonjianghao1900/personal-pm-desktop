@@ -6,7 +6,7 @@ import calendar
 from datetime import date
 
 from PySide6.QtCore import QRect, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -43,7 +43,7 @@ class DayCell(QWidget):
         self.is_selected = False
         self.is_weekend = False
         self.marks: list[tuple[str, str]] = []
-        self.setMinimumHeight(88)
+        self.setMinimumHeight(96)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -66,7 +66,7 @@ class DayCell(QWidget):
         self.is_today = is_today
         self.is_selected = is_selected
         self.is_weekend = is_weekend
-        self.marks = marks[:3]
+        self.marks = list(marks)
         self.update()
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
@@ -81,12 +81,15 @@ class DayCell(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self.rect().adjusted(3, 3, -3, -3)
         painter.fillRect(self.rect(), Qt.GlobalColor.transparent)
-        if self.is_selected:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(qcolor(colors["accent_soft"]))
-            painter.drawRoundedRect(rect, 10, 10)
-        painter.setPen(QPen(qcolor(colors["accent"] if self.is_today else colors["border_subtle"]), 1))
-        fill = qcolor(colors["accent_soft"] if self.is_today else colors["card"])
+        if self.is_today:
+            painter.setPen(QPen(qcolor(colors["accent"]), 1))
+            fill = qcolor("rgba(0, 113, 227, 0.05)")
+        elif self.is_selected:
+            painter.setPen(QPen(qcolor(colors["accent"]), 1))
+            fill = qcolor(colors["accent_soft"])
+        else:
+            painter.setPen(QPen(qcolor(colors["border_subtle"]), 1))
+            fill = qcolor("rgba(255, 255, 255, 0.40)" if current_theme() != "dark" else "rgba(255, 255, 255, 0.04)")
         if not self.in_month:
             fill.setAlpha(0)
             painter.setPen(Qt.PenStyle.NoPen)
@@ -105,16 +108,28 @@ class DayCell(QWidget):
         chip_font = QFont(self.font())
         chip_font.setPointSize(9)
         painter.setFont(chip_font)
-        for label, color in self.marks[:3]:
+        metrics = QFontMetrics(chip_font)
+        overflow = len(self.marks) > 3
+        extra = len(self.marks) - 2 if overflow else 0
+        visible = self.marks[:2] if overflow else self.marks[:3]
+        for label, color in visible:
             chip = QRect(rect.left() + 4, y, rect.width() - 8, 16)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(qcolor("#ffffff" if current_theme() != "dark" else "#2a2a30"))
+            painter.setBrush(qcolor("rgba(255, 255, 255, 0.80)" if current_theme() != "dark" else "rgba(255, 255, 255, 0.15)"))
             painter.drawRoundedRect(chip, 4, 4)
             painter.setBrush(qcolor(color))
             painter.drawEllipse(chip.left() + 4, chip.top() + 5, 6, 6)
             painter.setPen(qcolor(colors["text"]))
-            painter.drawText(chip.adjusted(14, 0, -2, 0), Qt.AlignmentFlag.AlignVCenter, label)
+            text_rect = chip.adjusted(14, 0, -3, 0)
+            painter.drawText(
+                text_rect,
+                Qt.AlignmentFlag.AlignVCenter,
+                metrics.elidedText(label, Qt.TextElideMode.ElideRight, text_rect.width()),
+            )
             y += 18
+        if extra > 0:
+            painter.setPen(qcolor(colors["text_secondary"]))
+            painter.drawText(QRect(rect.left() + 6, y, rect.width() - 12, 16), Qt.AlignmentFlag.AlignLeft, f"+{extra}")
         painter.end()
 
 
@@ -228,6 +243,8 @@ class MonthCalendar(QFrame):
             item = self.task_cards.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
         if not tasks:
             self.task_card_host.hide()
@@ -245,6 +262,14 @@ class MonthCalendar(QFrame):
             card = QFrame()
             card.setObjectName("DayTaskCard")
             color = TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")
+            parsed = QColor(color)
+            card.setStyleSheet(
+                "QFrame#DayTaskCard {"
+                f" background: rgba({parsed.red()}, {parsed.green()}, {parsed.blue()}, 0.12);"
+                f" border: 1px solid rgba({parsed.red()}, {parsed.green()}, {parsed.blue()}, 0.28);"
+                " border-radius: 12px;"
+                "}"
+            )
             row = QHBoxLayout(card)
             row.setContentsMargins(10, 8, 10, 8)
             dot = QLabel("●")
@@ -252,7 +277,8 @@ class MonthCalendar(QFrame):
             name = QLabel(f"{project} · {task['name']}" if project else task["name"])
             badge = QLabel(status)
             badge.setStyleSheet(
-                f"color: {color}; background: {color}22; border-radius: 6px; padding: 2px 8px; font-weight: 600;"
+                f"color: {color}; background: rgba({parsed.red()}, {parsed.green()}, {parsed.blue()}, 0.16);"
+                " border-radius: 8px; padding: 2px 8px; font-weight: 600;"
             )
             row.addWidget(dot)
             row.addWidget(name, 1)
@@ -338,7 +364,7 @@ class MonthCalendar(QFrame):
             if in_month:
                 for task in self._tasks_on(current):
                     project = task.get("project_name") or ""
-                    label = f"{project}·{task.get('name')}" if project else str(task.get("name") or "")
+                    label = str(task.get("name") or "")
                     marks.append((label, TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")))
             cell.configure(
                 iso=current.isoformat(),

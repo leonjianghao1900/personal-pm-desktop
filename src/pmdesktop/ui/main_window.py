@@ -45,6 +45,7 @@ from pmdesktop.ui.projects_page import ProjectsPage
 from pmdesktop.ui.tasks_page import TasksPage
 from pmdesktop.ui.theme import apply_theme
 from pmdesktop.ui.widgets.account_menu import AccountMenu
+from pmdesktop.ui.widgets.page_canvas import PageCanvas
 
 
 NAV_ITEMS = (
@@ -203,7 +204,11 @@ class MainWindow(QMainWindow):
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
         body.addWidget(self.sidebar)
-        body.addWidget(self.stack, 1)
+        self.page_canvas = PageCanvas()
+        canvas_layout = QVBoxLayout(self.page_canvas)
+        canvas_layout.setContentsMargins(0, 0, 0, 0)
+        canvas_layout.addWidget(self.stack)
+        body.addWidget(self.page_canvas, 1)
 
         root = QWidget()
         root.setObjectName("WindowRoot")
@@ -245,6 +250,7 @@ class MainWindow(QMainWindow):
         dashboard.apply_theme(self.theme)
         costs.apply_theme(self.theme)
         gantt.apply_theme(self.theme)
+        self.page_canvas.update()
         self._refresh_nav_icons()
         self._apply_chrome()
 

@@ -5,9 +5,10 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPen, QPolygonF, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QGraphicsItem,
     QGraphicsScene,
     QGraphicsView,
@@ -38,6 +39,7 @@ from pmdesktop.ui.export_excel import export_project_excel
 from pmdesktop.ui.layout import polish_page
 from pmdesktop.ui.theme import current_theme
 from pmdesktop.ui.tokens import palette, qcolor
+from pmdesktop.ui.widgets.badge_delegate import ROLE_STATUS, BadgeDelegate
 from pmdesktop.util import today_local
 
 ZOOM_LABELS = (("day", "日"), ("week", "周"), ("month", "月"))
@@ -102,7 +104,7 @@ class TaskBarItem(QGraphicsItem):
         rect = QRectF(self.geom["x"], self.geom["y"], self.geom["width"], self.geom["height"])
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(color))
-        painter.drawRoundedRect(rect, 6, 6)
+        painter.drawRoundedRect(rect, 11, 11)
         painter.setPen(QPen(QColor("#ffffff")))
         painter.drawText(rect.adjusted(6, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, self.geom.get("name") or "")
 
@@ -183,7 +185,11 @@ class GanttPage(QWidget):
         self.project_combo = QComboBox()
         self.project_combo.currentIndexChanged.connect(self._project_changed)
         self.zoom_buttons: dict[str, QPushButton] = {}
-        zoom_row = QHBoxLayout()
+        segmented = QFrame()
+        segmented.setObjectName("Segmented")
+        zoom_row = QHBoxLayout(segmented)
+        zoom_row.setContentsMargins(3, 3, 3, 3)
+        zoom_row.setSpacing(2)
         for key, label in ZOOM_LABELS:
             button = QPushButton(label)
             button.setCheckable(True)
@@ -202,19 +208,27 @@ class GanttPage(QWidget):
         today_btn = QPushButton("今天")
         today_btn.setObjectName("TextButton")
         today_btn.clicked.connect(self._today)
-        export_btn = QPushButton("导出 Excel")
+        export_btn = QPushButton("导出")
+        export_btn.setObjectName("TextButton")
         export_btn.clicked.connect(self._export)
+        create_btn = QPushButton("新建任务")
+        create_btn.clicked.connect(self._create_task)
         self.range_label = QLabel()
-        self.range_label.setObjectName("Muted")
+        self.range_label.setObjectName("SectionTitle")
 
         toolbar = QHBoxLayout()
-        toolbar.addWidget(QLabel("项目"))
         toolbar.addWidget(self.project_combo, 1)
-        toolbar.addLayout(zoom_row)
-        toolbar.addWidget(prev_btn)
-        toolbar.addWidget(next_btn)
-        toolbar.addWidget(today_btn)
+        toolbar.addWidget(create_btn)
+        toolbar.addStretch()
         toolbar.addWidget(export_btn)
+        toolbar.addWidget(today_btn)
+        toolbar.addWidget(segmented)
+
+        nav = QHBoxLayout()
+        nav.addWidget(prev_btn)
+        nav.addWidget(self.range_label)
+        nav.addWidget(next_btn)
+        nav.addStretch()
 
         self.model = QStandardItemModel(0, 2)
         self.model.setHorizontalHeaderLabels(["任务", "状态"])
@@ -223,10 +237,13 @@ class GanttPage(QWidget):
         self.tree.setUniformRowHeights(True)
         self.tree.setRootIsDecorated(True)
         self.tree.clicked.connect(self._tree_clicked)
-        self.tree.setHeaderHidden(True)
+        self.tree.setHeaderHidden(False)
         self.tree.setObjectName("GanttTree")
+        self.tree.header().setFixedHeight(HEADER_HEIGHT)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.tree.setColumnWidth(1, 88)
+        self.tree.setItemDelegate(BadgeDelegate(status_column=1, parent=self.tree))
 
         self.scene = QGraphicsScene(self)
         self.view = _GanttView(self.scene, self)
@@ -243,7 +260,7 @@ class GanttPage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
         layout.addLayout(toolbar)
-        layout.addWidget(self.range_label)
+        layout.addLayout(nav)
         layout.addWidget(splitter, 1)
         polish_page(self)
         self.apply_theme(current_theme())
@@ -293,6 +310,20 @@ class GanttPage(QWidget):
             workspace_id=self.workspace_id,
             project_id=int(task["project_id"]),
             task=task,
+            parent=self,
+        )
+        dialog.exec()
+        self._rebuild()
+        self.dataChanged.emit()
+
+    def _create_task(self) -> None:
+        if self.workspace_id is None or self.project_id is None:
+            QMessageBox.information(self, "甘特图", "请先选择项目")
+            return
+        dialog = TaskDialog(
+            services=self.services,
+            workspace_id=self.workspace_id,
+            project_id=int(self.project_id),
             parent=self,
         )
         dialog.exec()
@@ -363,7 +394,10 @@ class GanttPage(QWidget):
             self.range_label.setText(str(exc))
             return
         self.layout_data = layout
-        self.range_label.setText(f"{layout['range_start']} → {layout['range_end']}")
+        if self.zoom == "month":
+            self.range_label.setText(f"{self.cursor.year}年{self.cursor.month}月")
+        else:
+            self.range_label.setText(f"{layout['range_start']} → {layout['range_end']}")
         self._fill_tree(layout["tasks"])
         if self.zoom == "month":
             self._draw_month(layout)
@@ -376,9 +410,10 @@ class GanttPage(QWidget):
             name = QStandardItem(task["name"])
             name.setData(int(task["id"]), Qt.ItemDataRole.UserRole)
             name.setEditable(False)
-            status = QStandardItem(TASK_STATUS_LABELS.get(task.get("status"), task.get("status") or ""))
+            status_key = task.get("status") or "todo"
+            status = QStandardItem(TASK_STATUS_LABELS.get(status_key, status_key))
             status.setEditable(False)
-            status.setForeground(QColor(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93")))
+            status.setData(status_key, ROLE_STATUS)
             parent_id = task.get("parent_id")
             if parent_id and int(parent_id) in nodes:
                 nodes[int(parent_id)].appendRow([name, status])
@@ -401,23 +436,49 @@ class GanttPage(QWidget):
         day_px = layout["px_per_day"]
         days = (range_end - range_start).days + 1
         colors = palette(self._theme)
-        header_brush = QBrush(qcolor(colors["bg"]))
+        header_brush = QBrush(qcolor("rgba(255,255,255,0.45)" if self._theme != "dark" else "rgba(255,255,255,0.04)"))
         self.scene.addRect(0, 0, width, HEADER_HEIGHT, QPen(Qt.PenStyle.NoPen), header_brush)
+        self.scene.addLine(0, 26, width, 26, QPen(qcolor(colors["border_subtle"])))
+        month_start_x = 0
+        current_month = None
+        weekdays = "一二三四五六日"
+        header_font = QFont()
+        header_font.setPointSize(9)
         for offset in range(days):
             day = date.fromordinal(range_start.toordinal() + offset)
             x = offset * day_px
-            if self.zoom == "week" and day.weekday() != 0 and offset != 0:
-                pen = QPen(qcolor(colors["border_subtle"]))
-            else:
-                pen = QPen(qcolor(colors["border"]))
+            if current_month is None:
+                current_month = (day.year, day.month)
+                month_start_x = x
+            elif (day.year, day.month) != current_month:
+                label = self.scene.addText(f"{current_month[0]}年{current_month[1]}月")
+                label.setFont(header_font)
+                label.setDefaultTextColor(qcolor(colors["text"]))
+                label.setPos(month_start_x + 4, -2)
+                current_month = (day.year, day.month)
+                month_start_x = x
+            pen = QPen(qcolor(colors["border_subtle"] if day.weekday() != 0 else colors["border"]))
             self.scene.addLine(x, 0, x, height, pen)
-            label = day.strftime("%m-%d") if self.zoom == "day" or day.weekday() == 0 else ""
-            if self.zoom == "week" and day.weekday() == 0:
-                label = day.strftime("%m-%d")
-            if label:
-                text = self.scene.addText(label)
-                text.setDefaultTextColor(qcolor(colors["text_secondary"]))
-                text.setPos(x + 2, 10)
+            today = day == today_local()
+            if self.zoom == "day":
+                top_text = f"{day.day}"
+                bottom_text = weekdays[day.weekday()]
+            else:
+                top_text = weekdays[day.weekday()]
+                bottom_text = f"{day.day}"
+            top_item = self.scene.addText(top_text)
+            top_item.setFont(header_font)
+            top_item.setDefaultTextColor(qcolor("#0071e3" if today else colors["text_secondary"]))
+            top_item.setPos(x + 2, 22)
+            bottom_item = self.scene.addText(bottom_text)
+            bottom_item.setFont(header_font)
+            bottom_item.setDefaultTextColor(qcolor("#0071e3" if today else colors["text_tertiary"]))
+            bottom_item.setPos(x + 2, 36)
+        if current_month is not None:
+            label = self.scene.addText(f"{current_month[0]}年{current_month[1]}月")
+            label.setFont(header_font)
+            label.setDefaultTextColor(qcolor(colors["text"]))
+            label.setPos(month_start_x + 4, -2)
         for index in range(layout["row_count"] + 1):
             y = HEADER_HEIGHT + index * ROW_HEIGHT
             self.scene.addLine(0, y, width, y, QPen(qcolor(colors["border_subtle"])))
@@ -438,50 +499,70 @@ class GanttPage(QWidget):
                 self._draw_arrow_head(points[-2], points[-1])
 
     def _draw_month(self, layout: dict) -> None:
-        cell_w = 110
-        cell_h = 84
+        cell_w = 108
+        cell_h = 92
         width = cell_w * 7
-        height = HEADER_HEIGHT + cell_h * 6
+        height = 28 + cell_h * 6
         self.scene.setSceneRect(0, 0, width, height)
         colors = palette(self._theme)
         weekdays = ["日", "一", "二", "三", "四", "五", "六"]
         for index, label in enumerate(weekdays):
             text = self.scene.addText(label)
             text.setDefaultTextColor(qcolor(colors["text_secondary"]))
-            text.setPos(index * cell_w + 8, 10)
-        today = today_local()
+            text.setPos(index * cell_w + 8, 2)
+        font = QFont()
+        font.setPointSize(9)
+        metrics = QFontMetrics(font)
         for index, cell in enumerate(layout.get("month_cells") or []):
             row, column = divmod(index, 7)
             x = column * cell_w
-            y = HEADER_HEIGHT + row * cell_h
-            fill = qcolor(colors["accent_soft"]) if cell.get("is_today") else qcolor("#ffffff" if self._theme != "dark" else "#1c1c20")
+            y = 28 + row * cell_h
+            if cell.get("is_today"):
+                fill = qcolor("rgba(0, 113, 227, 0.05)")
+                pen = QPen(QColor("#0071e3"), 1)
+            elif cell.get("in_month"):
+                fill = qcolor("rgba(255,255,255,0.40)" if self._theme != "dark" else "rgba(255,255,255,0.04)")
+                pen = QPen(qcolor(colors["border_subtle"]), 1)
+            else:
+                fill = qcolor("transparent")
+                pen = QPen(Qt.PenStyle.NoPen)
+            self.scene.addRect(x + 2, y + 2, cell_w - 4, cell_h - 4, pen, QBrush(fill))
             if not cell.get("in_month"):
-                fill = qcolor(colors["bg"])
-            self.scene.addRect(x, y, cell_w, cell_h, QPen(qcolor(colors["border_subtle"])), QBrush(fill))
+                continue
             day_text = self.scene.addText(str(cell.get("day")))
             day_text.setDefaultTextColor(qcolor(colors["accent"] if cell.get("is_today") else colors["text_secondary"]))
-            day_text.setPos(x + 6, y + 4)
-            if cell.get("is_today"):
-                self.scene.addLine(x + cell_w - 2, y, x + cell_w - 2, y + cell_h, QPen(QColor("#ff3b30"), 2))
+            day_text.setPos(x + 8, y + 4)
             day = parse_iso(cell.get("date"))
-            if day is None or not cell.get("in_month"):
+            if day is None:
                 continue
-            chips = tasks_on_day(layout["tasks"], day)[:3]
-            for chip_index, task in enumerate(chips):
+            chips = tasks_on_day(layout["tasks"], day)
+            overflow = len(chips) > 3
+            extra = len(chips) - 2 if overflow else 0
+            shown = chips[:2] if overflow else chips[:3]
+            for chip_index, task in enumerate(shown):
+                chip_y = y + 26 + chip_index * 18
                 chip = self.scene.addRect(
-                    x + 4,
-                    y + 24 + chip_index * 18,
-                    cell_w - 8,
+                    x + 6,
+                    chip_y,
+                    cell_w - 12,
                     16,
-                    QPen(Qt.PenStyle.NoPen),
-                    QBrush(QColor(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93"))),
+                    QPen(qcolor(colors["border_subtle"])),
+                    QBrush(qcolor("rgba(255,255,255,0.85)" if self._theme != "dark" else "rgba(255,255,255,0.15)")),
                 )
                 chip.setData(0, int(task["id"]))
                 chip.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
-                label = self.scene.addText(str(task.get("name") or "")[:10])
-                label.setDefaultTextColor(QColor("#ffffff"))
-                label.setPos(x + 6, y + 20 + chip_index * 18)
+                color = QColor(TASK_STATUS_COLORS.get(task.get("status"), "#8e8e93"))
+                self.scene.addEllipse(x + 10, chip_y + 5, 6, 6, QPen(Qt.PenStyle.NoPen), QBrush(color))
+                name = metrics.elidedText(str(task.get("name") or ""), Qt.TextElideMode.ElideRight, cell_w - 36)
+                label = self.scene.addText(name)
+                label.setFont(font)
+                label.setDefaultTextColor(qcolor(colors["text"]))
+                label.setPos(x + 16, chip_y - 2)
                 label.setData(0, int(task["id"]))
+            if extra:
+                more = self.scene.addText(f"+{extra}")
+                more.setDefaultTextColor(qcolor(colors["text_secondary"]))
+                more.setPos(x + 8, y + 26 + 2 * 18 - 2)
 
     def _draw_arrow_head(self, start: tuple[float, float], end: tuple[float, float]) -> None:
         dx = end[0] - start[0]
