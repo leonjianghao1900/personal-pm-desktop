@@ -19,7 +19,7 @@ def _pill_colors(kind: str, key: str) -> tuple[str, str, str]:
     if kind == "status":
         label, fg, bg = STATUS_BADGE.get(key, STATUS_BADGE["todo"])
         if current_theme() == "dark" and key in {"", "todo"}:
-            return label, "#d1d5db", "rgba(255, 255, 255, 0.12)"
+            return label, "#e5e7eb", "rgba(255, 255, 255, 0.18)"
         return label, fg, bg
     label = PRIORITY_LABELS.get(key, key)
     fg = PRIORITY_COLORS.get(key, "#8e8e93")

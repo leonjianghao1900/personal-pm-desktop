@@ -138,6 +138,8 @@ class DashboardPage(QWidget):
             item = self.progress_host.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
 
     def _project_row(self, project: dict) -> QWidget:

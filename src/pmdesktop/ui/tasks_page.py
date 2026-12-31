@@ -9,11 +9,13 @@ from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -22,11 +24,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pmdesktop.domain import PRIORITIES, PRIORITY_LABELS, TASK_STATUS_LABELS, TASK_STATUSES
+from pmdesktop.domain import (
+    PRIORITIES,
+    PRIORITY_COLORS,
+    PRIORITY_LABELS,
+    TASK_STATUS_COLORS,
+    TASK_STATUS_LABELS,
+    TASK_STATUSES,
+)
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.task_dialog import TaskDialog
 from pmdesktop.ui.layout import polish_page
+from pmdesktop.ui.theme import current_theme
 from pmdesktop.ui.tokens import STATUS_BADGE
 from pmdesktop.ui.widgets.badge_delegate import ROLE_PRIORITY, ROLE_PROGRESS, ROLE_STATUS, BadgeDelegate
 from pmdesktop.util import today_local
@@ -122,6 +132,7 @@ class TasksPage(QWidget):
 
         self.board_host = QWidget()
         self.board_layout = QHBoxLayout(self.board_host)
+        self.board_layout.setContentsMargins(4, 4, 4, 8)
         self.board_layout.setSpacing(12)
         board_scroll = QScrollArea()
         board_scroll.setWidgetResizable(True)
@@ -273,6 +284,8 @@ class TasksPage(QWidget):
             item = self.board_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
         grouped = {key: [] for key in TASK_STATUSES}
         for task in tasks:
@@ -280,27 +293,84 @@ class TasksPage(QWidget):
                 continue
             if self._matches(task):
                 grouped.setdefault(task.get("status") or "todo", []).append(task)
+        dark = current_theme() == "dark"
         for key in TASK_STATUSES:
             column = QFrame()
-            column.setObjectName("SurfaceCard")
+            column.setObjectName("KanbanColumn")
             col_layout = QVBoxLayout(column)
+            col_layout.setContentsMargins(12, 12, 12, 12)
+            col_layout.setSpacing(10)
+            header = QHBoxLayout()
+            header.setSpacing(8)
+            dot = QLabel()
+            dot.setFixedSize(8, 8)
+            dot.setStyleSheet(
+                f"background: {TASK_STATUS_COLORS.get(key, '#8e8e93')}; border-radius: 4px;"
+            )
             title = QLabel(f"{TASK_STATUS_LABELS[key]} ({len(grouped.get(key, []))})")
-            title.setObjectName("SectionTitle")
-            col_layout.addWidget(title)
+            title.setObjectName("KanbanColumnTitle")
+            header.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
+            header.addWidget(title, 1)
+            col_layout.addLayout(header)
             for task in grouped.get(key, []):
                 card = QFrame()
                 card.setObjectName("KanbanCard")
                 card_layout = QVBoxLayout(card)
+                card_layout.setContentsMargins(12, 10, 12, 10)
+                card_layout.setSpacing(8)
                 name = QLabel(task["name"])
+                name.setObjectName("KanbanCardTitle")
                 name.setWordWrap(True)
-                meta = QLabel(PRIORITY_LABELS.get(task.get("priority"), ""))
-                meta.setObjectName("Muted")
+                priority_key = task.get("priority") or "normal"
+                pill = QLabel(PRIORITY_LABELS.get(priority_key, priority_key))
+                pill.setObjectName("PriorityPill")
+                pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                fg = PRIORITY_COLORS.get(priority_key, "#8e8e93")
+                bg = {
+                    "low": "rgba(142, 142, 147, 0.18)",
+                    "normal": "rgba(0, 113, 227, 0.15)",
+                    "high": "rgba(255, 149, 0, 0.20)",
+                    "urgent": "rgba(255, 59, 48, 0.16)",
+                }.get(priority_key, "rgba(142, 142, 147, 0.18)")
+                pill.setStyleSheet(
+                    f"color: {fg}; background: {bg}; border-radius: 9px; padding: 2px 8px; font-size: 11px; font-weight: 600;"
+                )
+                start = _fmt_day(task.get("start_date"))
+                end = _fmt_day(task.get("end_date"))
+                if start and end and start != end:
+                    date_text = f"{start} → {end}"
+                else:
+                    date_text = start or end or "未排期"
+                dates = QLabel(date_text)
+                dates.setObjectName("Muted")
+                progress_value = max(0, min(100, int(task.get("progress") or 0)))
+                progress_row = QHBoxLayout()
+                progress_row.setSpacing(8)
+                bar = QProgressBar()
+                bar.setRange(0, 100)
+                bar.setValue(progress_value)
+                bar.setTextVisible(False)
+                bar.setFixedHeight(6)
+                percent = QLabel(f"{progress_value}%")
+                percent.setObjectName("Muted")
+                progress_row.addWidget(bar, 1)
+                progress_row.addWidget(percent)
+                meta = QHBoxLayout()
+                meta.addWidget(pill, 0, Qt.AlignmentFlag.AlignLeft)
+                meta.addStretch()
                 card_layout.addWidget(name)
-                card_layout.addWidget(meta)
+                card_layout.addLayout(meta)
+                card_layout.addWidget(dates)
+                card_layout.addLayout(progress_row)
+                shadow = QGraphicsDropShadowEffect(card)
+                shadow.setBlurRadius(14)
+                shadow.setOffset(0, 2)
+                shadow.setColor(QColor(16, 40, 52, 36 if not dark else 80))
+                card.setGraphicsEffect(shadow)
                 card.mousePressEvent = lambda _e, tid=int(task["id"]): self.open_task(tid)  # type: ignore[method-assign]
                 col_layout.addWidget(card)
             col_layout.addStretch()
-            self.board_layout.addWidget(column)
+            self.board_layout.addWidget(column, 1)
 
     def _attachment_counts(self, tasks: list[dict]) -> dict[int, int]:
         if self.workspace_id is None:

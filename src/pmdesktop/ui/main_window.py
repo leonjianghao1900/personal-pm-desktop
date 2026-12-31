@@ -137,7 +137,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setFixedWidth(228)
         side_layout = QVBoxLayout(self.sidebar)
         titlebar_inset = 28 if sys.platform == "darwin" else 8
-        side_layout.setContentsMargins(10, titlebar_inset, 10, 8)
+        side_layout.setContentsMargins(10, titlebar_inset, 10, 12)
         side_layout.setSpacing(4)
         brand_row = QWidget()
         brand_layout = QHBoxLayout(brand_row)

@@ -226,7 +226,8 @@ def main(argv: list[str] | None = None) -> int:
                 if page == "tasks":
                     tasks_page = window.pages["tasks"]
                     tasks_page._set_mode("board")
-                    QApplication.processEvents()
+                    for _ in range(4):
+                        QApplication.processEvents()
                     board = out_dir / f"tasks-board-{theme}.png"
                     window.grab().save(str(board), "PNG")
                     print(f"wrote {board}")

@@ -4,7 +4,9 @@ from pmdesktop.services.gantt import (
     apply_drag,
     bar_geometry,
     dependency_polyline,
+    fitted_day_px,
     flatten_tasks,
+    include_nearby_tasks,
     shift_cursor,
     visible_range,
 )
@@ -88,6 +90,16 @@ def test_gantt_reschedule_persists_and_layout_includes_dependencies(admin_env):
     week_start, week_end = visible_range("week", date(2026, 4, 8))
     assert (week_end - week_start).days == 27
     assert shift_cursor("month", date(2026, 1, 31), 1) == date(2026, 2, 28)
+    jan_start, jan_end = visible_range("week", date(2027, 1, 1))
+    assert jan_end < date(2027, 1, 20)
+    _expanded_start, expanded_end = include_nearby_tasks(
+        jan_start,
+        jan_end,
+        [{"start_date": "2027-01-20", "end_date": "2027-01-20"}],
+    )
+    assert expanded_end >= date(2027, 1, 20)
+    assert fitted_day_px("week", 28, 700) >= 32
+    assert fitted_day_px("week", 20, 900) * 20 >= 900
 
 
 def test_gantt_is_workspace_isolated(admin_env):

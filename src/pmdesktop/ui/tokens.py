@@ -104,7 +104,7 @@ METRIC_ICONS = {
 }
 
 STATUS_BADGE = {
-    "todo": ("未开始", "#374151", "#f3f4f6"),
+    "todo": ("未开始", "#374151", "rgba(142, 142, 147, 0.22)"),
     "progress": ("进行中", APPLE_BLUE, "rgba(0, 113, 227, 0.15)"),
     "delayed": ("延期", APPLE_ORANGE, "rgba(255, 149, 0, 0.20)"),
     "done": ("已完成", APPLE_GREEN, "rgba(52, 199, 89, 0.20)"),

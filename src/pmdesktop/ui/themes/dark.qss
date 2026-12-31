@@ -21,10 +21,29 @@ QFrame#SideBar[chromeEffect="vibrancy"], QFrame#SideBar[chromeEffect="mica"], QF
     background: transparent;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-QFrame#MetricCard, QFrame#SurfaceCard, QFrame#TaskCard, QFrame#KanbanCard, QFrame#DayTaskCard {
+QFrame#MetricCard, QFrame#SurfaceCard, QFrame#TaskCard, QFrame#DayTaskCard {
     background: rgba(28, 28, 32, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
+}
+QFrame#KanbanColumn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+}
+QFrame#KanbanCard {
+    background: rgba(36, 36, 42, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+}
+QLabel#KanbanColumnTitle {
+    font-size: 14px;
+    font-weight: 700;
+    background: transparent;
+}
+QLabel#KanbanCardTitle {
+    font-weight: 600;
+    background: transparent;
 }
 QLabel#PageTitle {
     font-size: 20px;
@@ -109,6 +128,19 @@ QPushButton#AccountButton {
     color: #e6e6ea;
     text-align: left;
     border-radius: 12px;
+    padding: 8px 10px;
+    min-height: 56px;
+}
+QPushButton#ProjectSwitcher {
+    background: rgba(255, 255, 255, 0.08);
+    color: #e6e6ea;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 6px 12px 6px 28px;
+    text-align: left;
+    font-weight: 600;
+    min-width: 148px;
+    max-width: 220px;
 }
 QPushButton#AccountButton:hover { background: rgba(255, 255, 255, 0.10); }
 QLineEdit, QComboBox, QTextEdit, QSpinBox, QDateEdit, QDateTimeEdit {
@@ -158,4 +190,4 @@ QMenu::item { padding: 8px 12px; border-radius: 8px; }
 QMenu::item:selected { background: rgba(0, 113, 227, 0.22); color: #64b5ff; }
 QTreeView#TaskTree::item { min-height: 40px; padding: 4px 8px; }
 QTreeView#GanttTree::item { min-height: 40px; max-height: 40px; padding: 0 8px; }
-QTreeView#GanttTree QHeaderView::section { min-height: 56px; }
+QTreeView#GanttTree QHeaderView::section { min-height: 76px; }

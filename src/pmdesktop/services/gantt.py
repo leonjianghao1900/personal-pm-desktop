@@ -10,8 +10,8 @@ from pmdesktop.services.errors import DomainError
 from pmdesktop.services.tasks import TaskService
 
 ROW_HEIGHT = 40
-HEADER_HEIGHT = 56
-DAY_PX = {"day": 36, "week": 18, "month": 8}
+HEADER_HEIGHT = 76
+DAY_PX = {"day": 40, "week": 32, "month": 8}
 ZOOM_MODES = ("day", "week", "month")
 
 
@@ -93,17 +93,45 @@ def px_per_day(zoom: str) -> int:
     return DAY_PX.get(zoom, DAY_PX["day"])
 
 
-def date_to_x(day: date, range_start: date, zoom: str) -> float:
-    return (day - range_start).days * px_per_day(zoom)
+def date_to_x(day: date, range_start: date, zoom: str, day_px: int | None = None) -> float:
+    px = px_per_day(zoom) if day_px is None else max(int(day_px), 1)
+    return (day - range_start).days * px
 
 
-def bar_geometry(task: dict, range_start: date, zoom: str, row_index: int) -> dict | None:
+def include_nearby_tasks(range_start: date, range_end: date, tasks: list[dict], pad_days: int = 7) -> tuple[date, date]:
+    start, end = range_start, range_end
+    window_start = range_start - timedelta(days=pad_days)
+    window_end = range_end + timedelta(days=pad_days)
+    for task in tasks:
+        span = task_span(task)
+        if span is None:
+            continue
+        task_start, task_end = span
+        if task_end < window_start or task_start > window_end:
+            continue
+        start = min(start, task_start)
+        end = max(end, task_end)
+    return start, end
+
+
+def fitted_day_px(zoom: str, days: int, viewport_width: int) -> int:
+    minimum = px_per_day(zoom)
+    if zoom == "week":
+        minimum = max(minimum, 32)
+    if days <= 0 or viewport_width <= 0:
+        return minimum
+    filled = (viewport_width + days - 1) // days
+    return max(minimum, filled)
+
+
+def bar_geometry(task: dict, range_start: date, zoom: str, row_index: int, day_px: int | None = None) -> dict | None:
     span = task_span(task)
     if span is None:
         return None
     start, end = span
-    x = date_to_x(start, range_start, zoom)
-    width = max(((end - start).days + 1) * px_per_day(zoom) - 4, 8)
+    px = px_per_day(zoom) if day_px is None else max(int(day_px), 1)
+    x = date_to_x(start, range_start, zoom, px)
+    width = max(((end - start).days + 1) * px - 4, 8)
     y = HEADER_HEIGHT + row_index * ROW_HEIGHT + 9
     return {
         "task_id": int(task["id"]),
@@ -225,17 +253,24 @@ class GanttService:
         zoom: str = "day",
         cursor: date | None = None,
         today: date | None = None,
+        day_px: int | None = None,
     ) -> dict:
         payload = self.load(workspace_id, project_id)
         zoom = zoom if zoom in ZOOM_MODES else "day"
         cursor = cursor or date.today()
         today = today or date.today()
         range_start, range_end = visible_range(zoom, cursor)
+        if zoom != "month":
+            range_start, range_end = include_nearby_tasks(range_start, range_end, payload["tasks"])
+        px = px_per_day(zoom) if day_px is None else max(int(day_px), 1)
         bars = []
         by_id: dict[int, dict] = {}
         for index, task in enumerate(payload["tasks"]):
-            geom = bar_geometry(task, range_start, zoom, index)
+            geom = bar_geometry(task, range_start, zoom, index, px)
             if geom is None:
+                continue
+            span = task_span(task)
+            if span is not None and (span[1] < range_start or span[0] > range_end):
                 continue
             bars.append(geom)
             by_id[int(task["id"])] = geom
@@ -252,20 +287,20 @@ class GanttService:
             })
         today_x = None
         if range_start <= today <= range_end:
-            today_x = date_to_x(today, range_start, zoom) + px_per_day(zoom) / 2
+            today_x = date_to_x(today, range_start, zoom, px) + px / 2
         return {
             **payload,
             "zoom": zoom,
             "cursor": cursor.isoformat(),
             "range_start": range_start.isoformat(),
             "range_end": range_end.isoformat(),
-            "px_per_day": px_per_day(zoom),
+            "px_per_day": px,
             "bars": bars,
             "arrows": arrows,
             "today_x": today_x,
             "month_cells": month_cells(cursor, today) if zoom == "month" else [],
             "row_count": len(payload["tasks"]),
-            "scene_width": ((range_end - range_start).days + 1) * px_per_day(zoom),
+            "scene_width": ((range_end - range_start).days + 1) * px,
             "scene_height": HEADER_HEIGHT + max(len(payload["tasks"]), 1) * ROW_HEIGHT,
         }
 
