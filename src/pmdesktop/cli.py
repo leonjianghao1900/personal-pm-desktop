@@ -24,6 +24,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="PATH",
         help="Override the application data directory",
     )
+    parser.add_argument(
+        "--ui-probe",
+        action="store_true",
+        help="Show the real startup windows on the native platform and capture them",
+    )
+    parser.add_argument(
+        "--capture-dir",
+        metavar="PATH",
+        help="Directory for --ui-probe window captures",
+    )
     return parser.parse_args(argv)
 
 

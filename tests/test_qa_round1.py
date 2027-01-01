@@ -118,14 +118,14 @@ def test_bug04_corrupt_full_instance_does_not_wipe_database(admin_env, tmp_path)
     assert session.email == ADMIN_EMAIL
 
 
-def test_bug05_version_is_1_1_0():
-    assert __version__ == "1.1.0"
+def test_bug05_version_is_1_1_1():
+    assert __version__ == "1.1.1"
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.0"' in pyproject
+    assert 'version = "1.1.1"' in pyproject
     installer = (REPO_ROOT / "packaging" / "installer.iss").read_text(encoding="utf-8")
-    assert '#define MyAppVersion "1.1.0"' in installer
+    assert '#define MyAppVersion "1.1.1"' in installer
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v1.1.0" in readme
+    assert "v1.1.1" in readme
     assert "v0.1.0" not in readme
 
 

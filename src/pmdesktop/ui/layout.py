@@ -21,3 +21,18 @@ def polish_dialog(widget) -> None:
         return
     layout.setContentsMargins(*DIALOG_MARGINS)
     layout.setSpacing(12)
+    from PySide6.QtCore import QTimer
+
+    QTimer.singleShot(0, lambda: _apply_dialog_chrome(widget))
+
+
+def _apply_dialog_chrome(widget) -> None:
+    from pmdesktop.platform.chrome import apply_window_chrome
+    from pmdesktop.ui.theme import current_theme
+
+    if widget is None:
+        return
+    try:
+        apply_window_chrome(widget, current_theme())
+    except RuntimeError:
+        return

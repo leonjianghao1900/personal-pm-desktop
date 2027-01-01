@@ -2,7 +2,7 @@ QWidget {
     background: transparent;
     color: #e6e6ea;
     font-size: 14px;
-    font-family: "SF Pro Display", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    font-family: {{UI_FONT}};
 }
 QMainWindow, QDialog {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0e0e10, stop:1 #1a1a1d);
