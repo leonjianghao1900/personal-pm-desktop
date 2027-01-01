@@ -165,6 +165,18 @@ jobs:
           mkdir -p "${DATA_DIR}"
           ./dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test --data-dir "${DATA_DIR}"
 
+      - name: Native cocoa window is not blank
+        run: |
+          python -m pip install Pillow
+          python packaging/check_native_window.py --app dist/Yinglong.app --out native-cocoa-artifacts
+
+      - name: Upload native cocoa screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-native-cocoa
+          path: native-cocoa-artifacts/*
+          if-no-files-found: error
+
       - name: Build DMG
         run: bash packaging/build_dmg.sh
 
@@ -221,6 +233,18 @@ jobs:
           DATA_DIR="${RUNNER_TEMP}/pmdesktop-smoke"
           mkdir -p "${DATA_DIR}"
           ./dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test --data-dir "${DATA_DIR}"
+
+      - name: Native cocoa window is not blank
+        run: |
+          python -m pip install Pillow
+          python packaging/check_native_window.py --app dist/Yinglong.app --out native-cocoa-artifacts
+
+      - name: Upload native cocoa screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-x86_64-native-cocoa
+          path: native-cocoa-artifacts/*
+          if-no-files-found: error
 
       - name: Build DMG
         run: bash packaging/build_dmg.sh

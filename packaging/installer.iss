@@ -1,9 +1,9 @@
 ; Inno Setup 6 script for 应龙桌面 (Yinglong) (per-user, non-admin install).
-; Version is injected by CI: ISCC /DMyAppVersion=1.1.0 packaging\installer.iss
+; Version is injected by CI: ISCC /DMyAppVersion=1.1.1 packaging\installer.iss
 ; AppId is unchanged from the PersonalPMDesktop builds so this installer upgrades them in place.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.1.1"
 #endif
 
 #define MyAppName "应龙桌面"

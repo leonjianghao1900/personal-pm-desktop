@@ -96,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(raw)
     if args.smoke_test:
         return run_smoke_test(args.data_dir)
+    if args.ui_probe:
+        from pmdesktop.ui.native_probe import run_ui_probe
+
+        return run_ui_probe(args.data_dir, args.capture_dir)
 
     os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", ""))
     if os.environ.get("QT_QPA_PLATFORM") == "":

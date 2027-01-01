@@ -102,6 +102,12 @@ class MainWindow(QMainWindow):
         self.attachments = attachments
         self.services = WorkspaceServices(db, attachments)
         self.theme = paths.load_config().get("theme") or "light"
+        app_for_chrome = QApplication.instance()
+        if app_for_chrome is not None:
+            app_for_chrome.setProperty(
+                "disableNativeChrome",
+                bool(paths.load_config().get("disable_native_chrome")),
+            )
         self._pending_gantt_project_id: int | None = None
         self.idle = IdleLockController(normalize_idle_minutes(paths.load_config().get("idle_lock_minutes")))
         self._lock_open = False
@@ -167,6 +173,7 @@ class MainWindow(QMainWindow):
         settings = SettingsPage(backup, auth=auth, paths=paths, services=self.services)
         settings.on_data_changed = self.refresh_all_views
         settings.idleTimeoutChanged.connect(self._set_idle_timeout)
+        settings.nativeChromeChanged.connect(self._set_native_chrome_disabled)
         dashboard = DashboardPage(self.services)
         dashboard.openTask.connect(self._open_task)
         dashboard.openProject.connect(self.open_project_tasks)
@@ -425,6 +432,12 @@ class MainWindow(QMainWindow):
     def _refresh_nav_icons(self) -> None:
         for key, button in self.nav_buttons.items():
             button.setIcon(nav_icon(key, self.theme, selected=button.isChecked()))
+
+    def _set_native_chrome_disabled(self, disabled: bool) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            app.setProperty("disableNativeChrome", bool(disabled))
+        self._apply_chrome()
 
     def _apply_chrome(self) -> None:
         apply_window_chrome(self, self.theme)

@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -76,6 +77,7 @@ class UnassignedPage(QWidget):
 
 class SettingsPage(QWidget):
     idleTimeoutChanged = Signal(int)
+    nativeChromeChanged = Signal(bool)
     passwordChanged = Signal()
 
     def __init__(
@@ -129,6 +131,14 @@ class SettingsPage(QWidget):
         for minutes in ALLOWED_IDLE_MINUTES:
             self.idle_combo.addItem(labels[minutes], minutes)
         self.idle_combo.currentIndexChanged.connect(self._idle_changed)
+
+        chrome_title = QLabel("窗口效果")
+        chrome_title.setObjectName("SectionTitle")
+        self.native_chrome_check = QCheckBox("关闭原生毛玻璃 / Mica，改用纯色背景")
+        self.native_chrome_check.toggled.connect(self._native_chrome_changed)
+        chrome_hint = QLabel("也可设置环境变量 YINGLONG_NO_VIBRANCY=1。原生效果初始化失败时会自动回退到纯色。")
+        chrome_hint.setObjectName("Muted")
+        chrome_hint.setWordWrap(True)
 
         update_title = QLabel("更新")
         update_title.setObjectName("SectionTitle")
@@ -210,6 +220,9 @@ class SettingsPage(QWidget):
         layout.addWidget(change_password)
         layout.addWidget(lock_title)
         layout.addWidget(self.idle_combo)
+        layout.addWidget(chrome_title)
+        layout.addWidget(self.native_chrome_check)
+        layout.addWidget(chrome_hint)
         layout.addWidget(update_title)
         layout.addWidget(update_hint)
         layout.addWidget(check_update)
@@ -232,6 +245,7 @@ class SettingsPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
         self._load_idle_setting()
+        self._load_native_chrome_setting()
         self._refresh_admin_backup_controls()
 
     def set_workspace(self, workspace_id: int | None) -> None:
@@ -264,6 +278,19 @@ class SettingsPage(QWidget):
         if self.paths is not None:
             self.paths.save_config({"idle_lock_minutes": minutes})
         self.idleTimeoutChanged.emit(minutes)
+
+    def _load_native_chrome_setting(self) -> None:
+        disabled = False
+        if self.paths is not None:
+            disabled = bool(self.paths.load_config().get("disable_native_chrome"))
+        self.native_chrome_check.blockSignals(True)
+        self.native_chrome_check.setChecked(disabled)
+        self.native_chrome_check.blockSignals(False)
+
+    def _native_chrome_changed(self, disabled: bool) -> None:
+        if self.paths is not None:
+            self.paths.save_config({"disable_native_chrome": bool(disabled)})
+        self.nativeChromeChanged.emit(bool(disabled))
 
     def _change_password(self) -> None:
         if self.auth is None:
