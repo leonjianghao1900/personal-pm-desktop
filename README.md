@@ -33,10 +33,12 @@
 
 从 [GitHub Releases](https://github.com/leonjianghao1900/personal-pm-desktop/releases) 下载对应版本：
 
-1. **安装包**：运行 `PersonalPMDesktop-Setup-<version>.exe`。安装程序按当前用户安装（无需管理员权限），默认目录为 `%LOCALAPPDATA%\PersonalPMDesktop`，并创建开始菜单快捷方式。可选勾选桌面快捷方式。卸载程序会移除已安装文件。
-2. **便携版**：下载 `PersonalPMDesktop-<version>-windows-x64.zip`，解压后运行 `PersonalPMDesktop.exe`。
+1. **安装包**：运行 `Yinglong-Setup-<version>.exe`。安装程序按当前用户安装（无需管理员权限），默认目录为 `%LOCALAPPDATA%\Yinglong`，开始菜单和桌面快捷方式显示「应龙桌面」。可选勾选桌面快捷方式。卸载程序会移除已安装文件。
+2. **便携版**：下载 `Yinglong-<version>-windows-x64.zip`，解压后运行 `Yinglong.exe`。
 
-应用数据默认写在 `%APPDATA%\PersonalPMDesktop`，与安装目录分开。卸载安装包不会自动删除该数据目录。
+应用数据默认写在 `%APPDATA%\PersonalPMDesktop`，与安装目录分开，因此从 v1.0.0（`PersonalPMDesktop`）升级后仍会读到原有数据。卸载安装包不会自动删除该数据目录。
+
+从 v1.0.0 覆盖升级：新安装包沿用原来的 Inno Setup `AppId`。安装时会卸掉旧的 `PersonalPMDesktop` 程序文件、快捷方式和 `%LOCALAPPDATA%\PersonalPMDesktop` 安装目录，然后安装到 `%LOCALAPPDATA%\Yinglong`。用户数据目录 `%APPDATA%\PersonalPMDesktop` 不会被删除。
 
 当前 Windows 构建未做代码签名。若 SmartScreen 提示，请确认文件来自本仓库的 Release 页面后再继续。
 
@@ -44,19 +46,21 @@
 
 从 Releases 下载与芯片匹配的磁盘映像：
 
-- Apple Silicon：`PersonalPMDesktop-<version>-macos-arm64.dmg`
-- Intel：`PersonalPMDesktop-<version>-macos-x86_64.dmg`
+- Apple Silicon：`Yinglong-<version>-macos-arm64.dmg`
+- Intel：`Yinglong-<version>-macos-x86_64.dmg`
 
-打开 `.dmg` 后，把 `PersonalPMDesktop.app` 拖到 `Applications`（应用程序）文件夹。
+打开 `.dmg` 后，把 `Yinglong.app` 拖到 `Applications`（应用程序）文件夹。窗口标题显示「应龙桌面」。
+
+若你以前安装过 v1.0.0，可以把应用程序文件夹里的 `PersonalPMDesktop.app` 删掉，再放入 `Yinglong.app`。数据仍在 `~/Library/Application Support/PersonalPMDesktop`，删除旧应用不会影响本地项目数据。
 
 当前 macOS 构建未做 Apple 公证 / 签名。首次打开时 Gatekeeper 可能拦截，可用下面任一方式启动：
 
-1. 在 Finder 中对 `PersonalPMDesktop.app` **右键点「打开」**，再在对话框中确认打开。
+1. 在 Finder 中对 `Yinglong.app` **右键点「打开」**，再在对话框中确认打开。
 2. 打开 **系统设置 → 隐私与安全性**，在安全性提示中选择 **仍要打开**。
 3. 若提示“已损坏，无法打开”，可在终端执行：
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/PersonalPMDesktop.app
+xattr -dr com.apple.quarantine /Applications/Yinglong.app
 ```
 
 然后再从启动台或应用程序文件夹打开。应用数据默认写在 `~/Library/Application Support/PersonalPMDesktop`。
@@ -108,22 +112,22 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest
 .venv/bin/python packaging/build.py
 ```
 
-- Windows：生成 `dist/PersonalPMDesktop/PersonalPMDesktop.exe`。安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php) 后执行  
+- Windows：生成 `dist/Yinglong/Yinglong.exe`。安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php) 后执行  
   `ISCC /DMyAppVersion=<version> packaging\installer.iss`  
-  得到 `dist/PersonalPMDesktop-Setup-<version>.exe`。
-- macOS：生成 `dist/PersonalPMDesktop.app`，再执行  
+  得到 `dist/Yinglong-Setup-<version>.exe`。
+- macOS：生成 `dist/Yinglong.app`，再执行  
   `PM_VERSION=<version> bash packaging/build_dmg.sh`  
-  得到 `dist/PersonalPMDesktop-<version>-macos-<arch>.dmg`。
+  得到 `dist/Yinglong-<version>-macos-<arch>.dmg`。
 
 打包完成后可用冻结二进制做同样的冒烟检查：
 
 ```bash
 # Windows
 set QT_QPA_PLATFORM=offscreen
-dist\PersonalPMDesktop\PersonalPMDesktop.exe --smoke-test --data-dir %TEMP%\pmdesktop-smoke
+dist\Yinglong\Yinglong.exe --smoke-test --data-dir %TEMP%\pmdesktop-smoke
 
 # macOS
-QT_QPA_PLATFORM=offscreen dist/PersonalPMDesktop.app/Contents/MacOS/PersonalPMDesktop --smoke-test --data-dir /tmp/pmdesktop-smoke
+QT_QPA_PLATFORM=offscreen dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test --data-dir /tmp/pmdesktop-smoke
 ```
 
 ## GitHub Release 流程
@@ -139,8 +143,8 @@ QT_QPA_PLATFORM=offscreen dist/PersonalPMDesktop.app/Contents/MacOS/PersonalPMDe
 发布新版本：
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 请保证标签版本与 `pyproject.toml` / `src/pmdesktop/__init__.py` 中的版本一致。现有 `.github/workflows/ci.yml` 仍会在 PR 与 `main` 上运行测试和安全检查。
@@ -153,3 +157,5 @@ git push origin v1.0.0
 - **M4** Windows / macOS 安装包、GitHub Release 流水线、端到端验收测试
 
 数据契约见 [`docs/data-contract.md`](docs/data-contract.md)。
+
+界面改版说明见 [`docs/ui-v1.1-design.md`](docs/ui-v1.1-design.md)。导航图标使用 Lucide（ISC），见 [`NOTICE`](NOTICE)。

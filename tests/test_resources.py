@@ -10,3 +10,7 @@ def test_migrations_and_themes_resolve_from_source_tree():
     assert theme_file("dark.qss").is_file()
     assert "QWidget" in theme_file("light.qss").read_text(encoding="utf-8")
     assert icon_file("yinglong.png").is_file()
+    from pmdesktop.ui.icons import lucide_svg
+
+    assert lucide_svg("layout-dashboard").is_file()
+    assert lucide_svg("inbox").is_file()

@@ -19,6 +19,7 @@ from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.dialogs.project_dialog import ProjectDialog
 from pmdesktop.ui.export_excel import export_project_excel
+from pmdesktop.ui.layout import polish_page
 
 
 class ProjectsPage(QWidget):
@@ -70,6 +71,7 @@ class ProjectsPage(QWidget):
         layout.addWidget(heading)
         layout.addLayout(toolbar)
         layout.addWidget(self.table)
+        polish_page(self)
 
     def reload(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id

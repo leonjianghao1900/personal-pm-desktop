@@ -76,7 +76,7 @@ def brand_header(
     text = QVBoxLayout()
     heading = QLabel(title)
     heading.setObjectName("BrandTitle")
-    heading.setStyleSheet("font-size: 18px; font-weight: 700;")
+    heading.setObjectName("BrandTitle")
     text.addWidget(heading)
     if subtitle:
         hint = QLabel(subtitle)

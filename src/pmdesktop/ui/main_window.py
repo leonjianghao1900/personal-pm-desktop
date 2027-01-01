@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+import sys
+
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
 from pmdesktop.attachments.manager import AttachmentManager
 from pmdesktop.backup.service import BackupService
 from pmdesktop.branding import APP_DISPLAY_NAME, load_app_icon, logo_label
+from pmdesktop.platform.chrome import apply_window_chrome
 from pmdesktop.platform.paths import AppPaths
 from pmdesktop.repository.connection import Database
 from pmdesktop.repository.users import UserRepository
@@ -30,6 +33,7 @@ from pmdesktop.ui.dashboard_page import DashboardPage
 from pmdesktop.ui.dialogs.lock_dialog import LockDialog
 from pmdesktop.ui.dialogs.password_dialog import ChangePasswordDialog
 from pmdesktop.ui.gantt_page import GanttPage
+from pmdesktop.ui.icons import icon_size, nav_icon
 from pmdesktop.ui.inbox_page import InboxPage
 from pmdesktop.ui.pages import (
     SettingsPage,
@@ -40,6 +44,8 @@ from pmdesktop.ui.pages import (
 from pmdesktop.ui.projects_page import ProjectsPage
 from pmdesktop.ui.tasks_page import TasksPage
 from pmdesktop.ui.theme import apply_theme
+from pmdesktop.ui.widgets.account_menu import AccountMenu
+from pmdesktop.ui.widgets.page_canvas import PageCanvas
 
 
 NAV_ITEMS = (
@@ -104,59 +110,58 @@ class MainWindow(QMainWindow):
         if not icon.isNull():
             self.setWindowIcon(icon)
         self.resize(1180, 760)
+        if sys.platform == "darwin":
+            self.setUnifiedTitleAndToolBarOnMac(True)
 
+        # Kept for existing tests and workspace switching; hidden from the chrome.
         self.user_label = QLabel()
+        self.user_label.hide()
         self.workspace_label = QLabel()
         self.workspace_label.setObjectName("Muted")
+        self.workspace_label.hide()
         self.workspace_combo = QComboBox()
-        self.workspace_combo.setMinimumWidth(160)
+        self.workspace_combo.hide()
         self.workspace_combo.currentIndexChanged.connect(self._switch_workspace)
-        theme_btn = QPushButton("切换主题")
-        theme_btn.setObjectName("SecondaryButton")
-        theme_btn.clicked.connect(self.toggle_theme)
-        lock_btn = QPushButton("锁屏")
-        lock_btn.setObjectName("SecondaryButton")
-        lock_btn.clicked.connect(self.lock_session)
-        logout_btn = QPushButton("切换账号 / 退出")
-        logout_btn.setObjectName("SecondaryButton")
-        logout_btn.clicked.connect(self.logout_requested)
 
-        top = QFrame()
-        top.setObjectName("TopBar")
-        top_layout = QHBoxLayout(top)
-        top_layout.addWidget(self.user_label)
-        top_layout.addWidget(self.workspace_label)
-        top_layout.addWidget(self.workspace_combo)
-        top_layout.addStretch()
-        top_layout.addWidget(theme_btn)
-        top_layout.addWidget(lock_btn)
-        top_layout.addWidget(logout_btn)
+        self.account_menu = AccountMenu()
+        self.account_menu.themeToggled.connect(self.toggle_theme)
+        self.account_menu.lockRequested.connect(self.lock_session)
+        self.account_menu.logoutRequested.connect(self.logout_requested)
+        self.account_menu.workspaceChosen.connect(self._choose_workspace)
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         self.nav_buttons: dict[str, QPushButton] = {}
-        sidebar = QFrame()
-        sidebar.setObjectName("SideBar")
-        sidebar.setFixedWidth(200)
-        side_layout = QVBoxLayout(sidebar)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("SideBar")
+        self.sidebar.setFixedWidth(228)
+        side_layout = QVBoxLayout(self.sidebar)
+        titlebar_inset = 28 if sys.platform == "darwin" else 8
+        side_layout.setContentsMargins(10, titlebar_inset, 10, 12)
+        side_layout.setSpacing(4)
         brand_row = QWidget()
         brand_layout = QHBoxLayout(brand_row)
-        brand_layout.setContentsMargins(8, 8, 8, 8)
-        brand_layout.addWidget(logo_label(32))
+        brand_layout.setContentsMargins(8, 8, 8, 12)
+        brand_layout.addWidget(logo_label(28))
         brand = QLabel(APP_DISPLAY_NAME)
         brand.setObjectName("BrandTitle")
-        brand.setStyleSheet("font-size: 16px; font-weight: 700;")
         brand_layout.addWidget(brand, 1)
         side_layout.addWidget(brand_row)
         for key, label in NAV_ITEMS:
             button = QPushButton(label)
             button.setObjectName("NavButton")
             button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setIconSize(icon_size())
             button.clicked.connect(lambda _checked=False, name=key: self.show_page(name))
             self.nav_group.addButton(button)
             self.nav_buttons[key] = button
             side_layout.addWidget(button)
         side_layout.addStretch()
+        side_layout.addWidget(self.account_menu)
+        side_layout.addWidget(self.user_label)
+        side_layout.addWidget(self.workspace_label)
+        side_layout.addWidget(self.workspace_combo)
 
         self.stack = QStackedWidget()
         settings = SettingsPage(backup, auth=auth, paths=paths, services=self.services)
@@ -197,13 +202,18 @@ class MainWindow(QMainWindow):
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
-        body.addWidget(sidebar)
-        body.addWidget(self.stack, 1)
+        body.setSpacing(0)
+        body.addWidget(self.sidebar)
+        self.page_canvas = PageCanvas()
+        canvas_layout = QVBoxLayout(self.page_canvas)
+        canvas_layout.setContentsMargins(0, 0, 0, 0)
+        canvas_layout.addWidget(self.stack)
+        body.addWidget(self.page_canvas, 1)
 
         root = QWidget()
+        root.setObjectName("WindowRoot")
         root_layout = QVBoxLayout(root)
         root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.addWidget(top)
         root_layout.addLayout(body, 1)
         self.setCentralWidget(root)
 
@@ -211,11 +221,14 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.installEventFilter(self._activity_filter)
+            apply_theme(app, self.theme)
         self.idle_timer = QTimer(self)
         self.idle_timer.setInterval(1000)
         self.idle_timer.timeout.connect(self._idle_tick)
         self.idle_timer.start()
+        self._refresh_nav_icons()
         self.refresh_session_ui()
+        QTimer.singleShot(0, self._apply_chrome)
         QTimer.singleShot(0, self._maybe_force_password_rotation)
 
     def logout_requested(self) -> None:
@@ -230,10 +243,16 @@ class MainWindow(QMainWindow):
             apply_theme(instance, self.theme)
         dashboard = self.pages["dashboard"]
         costs = self.pages["costs"]
+        gantt = self.pages["gantt"]
         assert isinstance(dashboard, DashboardPage)
         assert isinstance(costs, CostsPage)
+        assert isinstance(gantt, GanttPage)
         dashboard.apply_theme(self.theme)
         costs.apply_theme(self.theme)
+        gantt.apply_theme(self.theme)
+        self.page_canvas.update()
+        self._refresh_nav_icons()
+        self._apply_chrome()
 
     def note_activity(self) -> None:
         if not self.idle.locked:
@@ -298,6 +317,7 @@ class MainWindow(QMainWindow):
         assert isinstance(inbox, InboxPage)
         dashboard.apply_theme(self.theme)
         costs.apply_theme(self.theme)
+        gantt.apply_theme(self.theme)
         dashboard.reload(workspace_id)
         projects.reload(workspace_id)
         tasks.reload(workspace_id)
@@ -311,6 +331,7 @@ class MainWindow(QMainWindow):
         settings.set_workspace(workspace_id)
         if session is not None:
             self.workspace_label.setText(session.workspace_name or "未分配工作区")
+            self._sync_account_menu(session)
 
     def show_page(self, name: str) -> None:
         session = self.auth.session
@@ -326,6 +347,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(page)
         if name in self.nav_buttons:
             self.nav_buttons[name].setChecked(True)
+        self._refresh_nav_icons()
         if name in {"dashboard", "projects", "tasks", "gantt", "costs", "inbox"}:
             self.refresh_all_views()
 
@@ -354,7 +376,7 @@ class MainWindow(QMainWindow):
         self.workspace_combo.blockSignals(True)
         self.workspace_combo.clear()
         if session.is_admin:
-            self.workspace_combo.setVisible(True)
+            self.workspace_combo.setVisible(False)
             self.workspace_combo.addItem("未分配工作区", None)
             for row in self.workspaces.list_all():
                 self.workspace_combo.addItem(row["name"], row["id"])
@@ -364,6 +386,27 @@ class MainWindow(QMainWindow):
         else:
             self.workspace_combo.setVisible(False)
         self.workspace_combo.blockSignals(False)
+        self._sync_account_menu(session)
+
+    def _sync_account_menu(self, session) -> None:
+        workspaces: list[tuple[str, object]] = []
+        if session.is_admin:
+            workspaces.append(("未分配工作区", None))
+            for row in self.workspaces.list_all():
+                workspaces.append((row["name"], row["id"]))
+        self.account_menu.set_session(
+            display_name=session.display_name,
+            email=session.email,
+            workspace_name=session.workspace_name or "未分配工作区",
+            workspaces=workspaces,
+            current_workspace=session.workspace_id,
+            is_admin=session.is_admin,
+        )
+
+    def _choose_workspace(self, workspace_id) -> None:
+        index = self.workspace_combo.findData(workspace_id)
+        if index >= 0:
+            self.workspace_combo.setCurrentIndex(index)
 
     def _switch_workspace(self) -> None:
         session = self.auth.session
@@ -378,6 +421,13 @@ class MainWindow(QMainWindow):
             self._reload_workspace_combo(session)
             return
         self.refresh_session_ui()
+
+    def _refresh_nav_icons(self) -> None:
+        for key, button in self.nav_buttons.items():
+            button.setIcon(nav_icon(key, self.theme, selected=button.isChecked()))
+
+    def _apply_chrome(self) -> None:
+        apply_window_chrome(self, self.theme)
 
     def _set_idle_timeout(self, minutes: int) -> None:
         self.idle.set_timeout_minutes(minutes)

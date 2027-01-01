@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for 应龙桌面 / PersonalPMDesktop (Windows GUI + macOS .app)."""
+"""PyInstaller spec for 应龙桌面 / Yinglong (Windows GUI + macOS .app)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ VERSION_MATCH = re.search(
     r'(?m)^version\s*=\s*"([^"]+)"',
     (ROOT / "pyproject.toml").read_text(encoding="utf-8"),
 )
-VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "1.0.0"
+VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "1.1.0"
 WIN_ICON = ROOT / "packaging" / "icons" / "yinglong.ico"
 MAC_ICON = ROOT / "packaging" / "icons" / "yinglong.icns"
 
@@ -27,6 +27,7 @@ hiddenimports = [
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
+    "PySide6.QtSvg",
     "openpyxl",
     "openpyxl.cell",
     "openpyxl.drawing.image",
@@ -36,6 +37,8 @@ hiddenimports = [
     "PIL.ImageFont",
     "sqlite3",
 ]
+if sys.platform == "darwin":
+    hiddenimports.extend(["objc", "AppKit", "Foundation", "Cocoa"])
 
 excludes = [
     "PySide6.Qt3DAnimation",
@@ -95,7 +98,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="PersonalPMDesktop",
+    name="Yinglong",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -116,18 +119,18 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="PersonalPMDesktop",
+    name="Yinglong",
 )
 
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="PersonalPMDesktop.app",
+        name="Yinglong.app",
         icon=str(MAC_ICON),
         bundle_identifier="com.personalpm.desktop",
         info_plist={
             "CFBundleDisplayName": "应龙桌面",
-            "CFBundleName": "PersonalPMDesktop",
+            "CFBundleName": "Yinglong",
             "CFBundleIdentifier": "com.personalpm.desktop",
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
