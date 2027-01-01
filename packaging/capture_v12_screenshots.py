@@ -99,10 +99,23 @@ def main() -> int:
         window.grab().save(str(out / "archive-list.png"), "PNG")
 
         archive = window.pages["archive"]
+        archive.search.setText("没有这个项目")
+        for _ in range(4):
+            QApplication.processEvents()
+        window.grab().save(str(out / "archive-list-empty.png"), "PNG")
+        archive.search.clear()
+        for _ in range(4):
+            QApplication.processEvents()
+
         archive._show_detail(archived_id)
+        archive.show_detail_tab("tasks")
         for _ in range(8):
             QApplication.processEvents()
         window.grab().save(str(out / "archive-readonly.png"), "PNG")
+        archive.show_detail_tab("gantt")
+        for _ in range(8):
+            QApplication.processEvents()
+        window.grab().save(str(out / "archive-readonly-gantt.png"), "PNG")
 
         dialog_holder = {}
 

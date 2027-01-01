@@ -2,28 +2,38 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QDialog,
+    QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
+    QProgressBar,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
-    QTabWidget,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from pmdesktop.domain import PROJECT_STATUS_LABELS, TASK_STATUS_LABELS
+from pmdesktop.domain import TASK_STATUS_LABELS
 from pmdesktop.services.errors import DomainError
 from pmdesktop.services.workspace import WorkspaceServices
 from pmdesktop.ui.export_excel import export_project_excel
 from pmdesktop.ui.gantt_page import GanttPage
 from pmdesktop.ui.layout import polish_dialog, polish_page
+from pmdesktop.ui.theme import current_theme
+from pmdesktop.ui.tokens import STATUS_BADGE
+from pmdesktop.ui.widgets.empty_state import EmptyState
+
+DETAIL_TABS = (("tasks", "任务"), ("gantt", "甘特图"), ("costs", "费用"), ("attachments", "附件"))
 
 
 def confirm_archive(parent, project_name: str) -> bool:
@@ -52,6 +62,33 @@ def confirm_archive(parent, project_name: str) -> bool:
     return dialog.exec() == QDialog.DialogCode.Accepted
 
 
+def _clear_layout(layout) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget()
+        if widget is not None:
+            widget.hide()
+            widget.setParent(None)
+            widget.deleteLater()
+
+
+def _shadow(widget: QWidget) -> None:
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(14)
+    effect.setOffset(0, 2)
+    effect.setColor(QColor(16, 40, 52, 36 if current_theme() != "dark" else 80))
+    widget.setGraphicsEffect(effect)
+
+
+def _pill(text: str, fg: str, bg: str) -> QLabel:
+    label = QLabel(text)
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    label.setStyleSheet(
+        f"color: {fg}; background: {bg}; border-radius: 9px; padding: 2px 8px; font-size: 11px; font-weight: 600;"
+    )
+    return label
+
+
 class ArchivePage(QWidget):
     dataChanged = Signal()
 
@@ -60,6 +97,7 @@ class ArchivePage(QWidget):
         self.services = services
         self.workspace_id: int | None = None
         self.project_id: int | None = None
+        self._detail_tab = "tasks"
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._build_list())
@@ -72,27 +110,34 @@ class ArchivePage(QWidget):
         page = QWidget()
         heading = QLabel("归档")
         heading.setObjectName("PageTitle")
+        subtitle = QLabel("已归档项目只读保存，可搜索后打开查看或恢复")
+        subtitle.setObjectName("PageSubtitle")
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索已归档项目")
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._fill_list)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["名称", "开始", "结束", "任务数"])
-        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.doubleClicked.connect(lambda *_: self._open_selected())
-        open_btn = QPushButton("打开")
-        open_btn.clicked.connect(self._open_selected)
-        restore = QPushButton("恢复")
-        restore.setObjectName("SecondaryButton")
-        restore.clicked.connect(self._restore_selected)
-        toolbar = QHBoxLayout()
-        toolbar.addWidget(self.search, 1)
-        toolbar.addWidget(open_btn)
-        toolbar.addWidget(restore)
+        clear = QPushButton("清空")
+        clear.setObjectName("SecondaryButton")
+        clear.clicked.connect(self.search.clear)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search, 1)
+        search_row.addWidget(clear)
+
+        self.list_host = QVBoxLayout()
+        self.list_host.setSpacing(10)
+        self.empty = EmptyState("还没有已归档项目。归档后的项目会出现在这里，可以搜索后查看或恢复。", icon="archive")
+        list_wrap = QWidget()
+        list_wrap.setLayout(self.list_host)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(list_wrap)
+
         layout = QVBoxLayout(page)
         layout.addWidget(heading)
-        layout.addLayout(toolbar)
-        layout.addWidget(self.table)
+        layout.addWidget(subtitle)
+        layout.addLayout(search_row)
+        layout.addWidget(self.empty)
+        layout.addWidget(scroll, 1)
         polish_page(page)
         return page
 
@@ -103,6 +148,7 @@ class ArchivePage(QWidget):
         back.clicked.connect(self._show_list)
         self.detail_title = QLabel("已归档项目")
         self.detail_title.setObjectName("PageTitle")
+        self.readonly_pill = _pill("只读", "#6b7280", "rgba(142, 142, 147, 0.18)")
         self.readonly_hint = QLabel("只读查看。恢复后才能修改任务、费用和附件。")
         self.readonly_hint.setObjectName("Muted")
         export_btn = QPushButton("导出 Excel")
@@ -110,40 +156,66 @@ class ArchivePage(QWidget):
         export_btn.clicked.connect(self._export)
         restore = QPushButton("恢复")
         restore.clicked.connect(self._restore_current)
-        delete = QPushButton("删除")
-        delete.setObjectName("SecondaryButton")
-        delete.setEnabled(False)
-        delete.setToolTip("项目已归档，请先恢复再删除")
+
+        title_row = QHBoxLayout()
+        title_row.addWidget(self.detail_title)
+        title_row.addWidget(self.readonly_pill, 0, Qt.AlignmentFlag.AlignVCenter)
+        title_row.addStretch()
+
         header = QHBoxLayout()
         header.addWidget(back)
-        header.addWidget(self.detail_title, 1)
+        header.addLayout(title_row, 1)
         header.addWidget(export_btn)
-        header.addWidget(delete)
         header.addWidget(restore)
 
-        self.tabs = QTabWidget()
-        self.task_table = self._table(["名称", "状态", "开始", "结束", "进度"])
+        segmented = QFrame()
+        segmented.setObjectName("Segmented")
+        segment_row = QHBoxLayout(segmented)
+        segment_row.setContentsMargins(3, 3, 3, 3)
+        segment_row.setSpacing(2)
+        self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(True)
+        self.tab_buttons: dict[str, QPushButton] = {}
+        for key, label in DETAIL_TABS:
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setObjectName("SegmentButton")
+            button.clicked.connect(lambda _checked=False, name=key: self.show_detail_tab(name))
+            self.tab_group.addButton(button)
+            self.tab_buttons[key] = button
+            segment_row.addWidget(button)
+        self.tab_buttons["tasks"].setChecked(True)
+
+        self.task_host = QVBoxLayout()
+        self.task_host.setSpacing(10)
+        self.cost_host = QVBoxLayout()
+        self.cost_host.setSpacing(10)
+        self.attachment_host = QVBoxLayout()
+        self.attachment_host.setSpacing(10)
         self.gantt = GanttPage(self.services, read_only=True)
-        self.cost_table = self._table(["名称", "类别", "日期", "金额"])
-        self.attachment_table = self._table(["文件", "所属", "大小"])
-        self.tabs.addTab(self.task_table, "任务")
-        self.tabs.addTab(self.gantt, "甘特图")
-        self.tabs.addTab(self.cost_table, "费用")
-        self.tabs.addTab(self.attachment_table, "附件")
+
+        self.detail_stack = QStackedWidget()
+        self.detail_stack.addWidget(self._scroll_host(self.task_host))
+        self.detail_stack.addWidget(self.gantt)
+        self.detail_stack.addWidget(self._scroll_host(self.cost_host))
+        self.detail_stack.addWidget(self._scroll_host(self.attachment_host))
 
         layout = QVBoxLayout(page)
         layout.addLayout(header)
         layout.addWidget(self.readonly_hint)
-        layout.addWidget(self.tabs, 1)
+        layout.addWidget(segmented, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.detail_stack, 1)
         polish_page(page)
         return page
 
-    def _table(self, headers: list[str]) -> QTableWidget:
-        table = QTableWidget(0, len(headers))
-        table.setHorizontalHeaderLabels(headers)
-        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        return table
+    def _scroll_host(self, host: QVBoxLayout) -> QScrollArea:
+        wrap = QWidget()
+        host.addStretch()
+        wrap.setLayout(host)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(wrap)
+        return scroll
 
     def reload(self, workspace_id: int | None) -> None:
         self.workspace_id = workspace_id
@@ -158,8 +230,9 @@ class ArchivePage(QWidget):
         self._fill_list()
 
     def _fill_list(self) -> None:
-        self.table.setRowCount(0)
+        _clear_layout(self.list_host)
         if self.workspace_id is None:
+            self.empty.show()
             return
         query = self.search.text().strip().lower()
         rows = [
@@ -167,30 +240,52 @@ class ArchivePage(QWidget):
             for row in self.services.projects.list_archived(self.workspace_id)
             if not query or query in str(row.get("name") or "").lower()
         ]
-        self.table.setRowCount(len(rows))
-        for index, row in enumerate(rows):
-            values = [
-                row["name"],
-                row.get("start_date") or "",
-                row.get("end_date") or "",
-                str(row.get("task_count") or 0),
-            ]
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
-                self.table.setItem(index, column, item)
+        self.empty.setVisible(not rows)
+        if not rows:
+            if query:
+                self.empty.setText("没有匹配的已归档项目。换个名称再搜，或清空搜索。")
+            else:
+                self.empty.setText("还没有已归档项目。归档后的项目会出现在这里，可以搜索后查看或恢复。")
+            self.empty.refresh_theme()
+        for row in rows:
+            self.list_host.addWidget(self._project_card(row))
+        self.list_host.addStretch()
 
-    def _selected_id(self) -> int | None:
-        row = self.table.currentRow()
-        if row < 0:
-            return None
-        item = self.table.item(row, 0)
-        return int(item.data(Qt.ItemDataRole.UserRole)) if item else None
-
-    def _open_selected(self) -> None:
-        project_id = self._selected_id()
-        if project_id is not None:
-            self._show_detail(project_id)
+    def _project_card(self, row: dict) -> QFrame:
+        card = QFrame()
+        card.setObjectName("SurfaceCard")
+        dot = QLabel()
+        dot.setFixedSize(10, 10)
+        dot.setStyleSheet(f"background: {row.get('color') or '#0071e3'}; border-radius: 5px;")
+        name = QLabel(row["name"])
+        name.setObjectName("KanbanCardTitle")
+        count = QLabel(f"{int(row.get('task_count') or 0)} 任务")
+        count.setObjectName("Muted")
+        start = row.get("start_date") or ""
+        end = row.get("end_date") or ""
+        if start and end:
+            date_text = f"{start} – {end}"
+        else:
+            date_text = start or end or "未排期"
+        dates = QLabel(date_text)
+        dates.setObjectName("Muted")
+        view = QPushButton("查看")
+        view.setObjectName("TextButton")
+        view.clicked.connect(lambda _checked=False, pid=int(row["id"]): self._show_detail(pid))
+        restore = QPushButton("恢复")
+        restore.setObjectName("TextButton")
+        restore.clicked.connect(lambda _checked=False, pid=int(row["id"]): self._restore(pid))
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(name)
+        layout.addWidget(count)
+        layout.addWidget(dates)
+        layout.addStretch()
+        layout.addWidget(view)
+        layout.addWidget(restore)
+        _shadow(card)
+        return card
 
     def _show_list(self) -> None:
         self.project_id = None
@@ -205,42 +300,104 @@ class ArchivePage(QWidget):
             self._show_list()
             return
         self.project_id = project_id
-        status = PROJECT_STATUS_LABELS.get(project.get("status"), "已归档")
-        self.detail_title.setText(f"{project['name']} · {status}")
+        self.detail_title.setText(project["name"])
         self._fill_tasks(project_id)
+        anchor = project.get("start_date") or ""
+        if not anchor:
+            tasks = self.services.tasks.list(self.workspace_id, project_id)
+            anchor = next((task.get("start_date") or task.get("end_date") or "" for task in tasks), "")
+        if anchor:
+            self.gantt.cursor = date.fromisoformat(anchor[:10])
         self.gantt.reload(self.workspace_id, project_id)
         self._fill_costs(project_id)
         self._fill_attachments(project_id)
         self.stack.setCurrentIndex(1)
+        self.show_detail_tab(self._detail_tab)
+
+    def show_detail_tab(self, name: str) -> None:
+        keys = [key for key, _label in DETAIL_TABS]
+        self._detail_tab = name if name in keys else "tasks"
+        self.detail_stack.setCurrentIndex(keys.index(self._detail_tab))
+        button = self.tab_buttons[self._detail_tab]
+        button.setChecked(True)
 
     def _fill_tasks(self, project_id: int) -> None:
+        _clear_layout(self.task_host)
         tasks = self.services.tasks.list(self.workspace_id, project_id)
-        self.task_table.setRowCount(len(tasks))
-        for index, task in enumerate(tasks):
-            values = [
-                task["name"],
-                TASK_STATUS_LABELS.get(task.get("status"), task.get("status") or ""),
-                task.get("start_date") or "",
-                task.get("end_date") or "",
-                f"{int(task.get('progress') or 0)}%",
-            ]
-            for column, value in enumerate(values):
-                self.task_table.setItem(index, column, QTableWidgetItem(value))
+        if not tasks:
+            self.task_host.addWidget(EmptyState("这个项目还没有任务。", icon="list-todo"))
+        for task in tasks:
+            self.task_host.addWidget(self._task_card(task))
+        self.task_host.addStretch()
+
+    def _task_card(self, task: dict) -> QFrame:
+        card = QFrame()
+        card.setObjectName("KanbanCard")
+        name = QLabel(task["name"])
+        name.setObjectName("KanbanCardTitle")
+        status_key = task.get("status") or "todo"
+        label, fg, bg = STATUS_BADGE.get(status_key, STATUS_BADGE["todo"])
+        if current_theme() == "dark" and status_key in {"", "todo"}:
+            fg, bg = "#e5e7eb", "rgba(255, 255, 255, 0.18)"
+        pill = _pill(label or TASK_STATUS_LABELS.get(status_key, status_key), fg, bg)
+        start = task.get("start_date") or ""
+        end = task.get("end_date") or ""
+        if start and end and start != end:
+            date_text = f"{start} → {end}"
+        else:
+            date_text = start or end or "未排期"
+        dates = QLabel(date_text)
+        dates.setObjectName("Muted")
+        progress_value = max(0, min(100, int(task.get("progress") or 0)))
+        bar = QProgressBar()
+        bar.setRange(0, 100)
+        bar.setValue(progress_value)
+        bar.setTextVisible(False)
+        bar.setFixedHeight(6)
+        percent = QLabel(f"{progress_value}%")
+        percent.setObjectName("Muted")
+        progress_row = QHBoxLayout()
+        progress_row.addWidget(bar, 1)
+        progress_row.addWidget(percent)
+        meta = QHBoxLayout()
+        meta.addWidget(pill, 0, Qt.AlignmentFlag.AlignLeft)
+        meta.addStretch()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(8)
+        layout.addWidget(name)
+        layout.addLayout(meta)
+        layout.addWidget(dates)
+        layout.addLayout(progress_row)
+        _shadow(card)
+        return card
 
     def _fill_costs(self, project_id: int) -> None:
+        _clear_layout(self.cost_host)
         costs = self.services.costs.list(self.workspace_id, project_id)
-        self.cost_table.setRowCount(len(costs))
-        for index, cost in enumerate(costs):
-            values = [
-                cost.get("name") or "",
-                cost.get("category") or "",
-                cost.get("spent_at") or "",
-                f"¥{float(cost.get('amount') or 0):.2f}",
-            ]
-            for column, value in enumerate(values):
-                self.cost_table.setItem(index, column, QTableWidgetItem(value))
+        if not costs:
+            self.cost_host.addWidget(EmptyState("这个项目还没有费用记录。", icon="wallet"))
+        for cost in costs:
+            card = QFrame()
+            card.setObjectName("SurfaceCard")
+            name = QLabel(cost.get("name") or "")
+            name.setObjectName("KanbanCardTitle")
+            meta = QLabel(f"{cost.get('category') or ''} · {cost.get('spent_at') or ''}")
+            meta.setObjectName("Muted")
+            amount = QLabel(f"¥{float(cost.get('amount') or 0):.2f}")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(14, 12, 14, 12)
+            text = QVBoxLayout()
+            text.addWidget(name)
+            text.addWidget(meta)
+            row.addLayout(text, 1)
+            row.addWidget(amount)
+            _shadow(card)
+            self.cost_host.addWidget(card)
+        self.cost_host.addStretch()
 
     def _fill_attachments(self, project_id: int) -> None:
+        _clear_layout(self.attachment_host)
         rows = []
         for task in self.services.tasks.list(self.workspace_id, project_id):
             for item in self.services.attachments.list_for_entity(self.workspace_id, "task", int(task["id"])):
@@ -248,19 +405,25 @@ class ArchivePage(QWidget):
         for cost in self.services.costs.list(self.workspace_id, project_id):
             for item in self.services.attachments.list_for_entity(self.workspace_id, "cost", int(cost["id"])):
                 rows.append((item, f"费用 · {cost.get('name') or ''}"))
-        self.attachment_table.setRowCount(len(rows))
-        for index, (item, owner) in enumerate(rows):
-            values = [item.get("original_name") or "", owner, str(item.get("size") or 0)]
-            for column, value in enumerate(values):
-                self.attachment_table.setItem(index, column, QTableWidgetItem(value))
+        if not rows:
+            self.attachment_host.addWidget(EmptyState("这个项目还没有附件。", icon="paperclip"))
+        for item, owner in rows:
+            card = QFrame()
+            card.setObjectName("SurfaceCard")
+            name = QLabel(item.get("original_name") or "")
+            name.setObjectName("KanbanCardTitle")
+            meta = QLabel(f"{owner} · {int(item.get('size') or 0)} 字节")
+            meta.setObjectName("Muted")
+            layout = QVBoxLayout(card)
+            layout.setContentsMargins(14, 12, 14, 12)
+            layout.addWidget(name)
+            layout.addWidget(meta)
+            _shadow(card)
+            self.attachment_host.addWidget(card)
+        self.attachment_host.addStretch()
 
     def _export(self) -> None:
         export_project_excel(self, self.services, self.workspace_id, self.project_id)
-
-    def _restore_selected(self) -> None:
-        project_id = self._selected_id()
-        if project_id is not None:
-            self._restore(project_id)
 
     def _restore_current(self) -> None:
         if self.project_id is not None:
