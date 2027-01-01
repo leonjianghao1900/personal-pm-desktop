@@ -106,8 +106,13 @@ class CostsPage(QWidget):
         self.project_filter.clear()
         self.project_filter.addItem("全部项目", None)
         if workspace_id is not None:
-            for project in self.services.projects.list(workspace_id):
+            for project in self.services.projects.list_active(workspace_id):
                 self.project_filter.addItem(project["name"], project["id"])
+            archived = self.services.projects.list_archived(workspace_id)
+            if archived:
+                self.project_filter.insertSeparator(self.project_filter.count())
+                for project in archived:
+                    self.project_filter.addItem(f"已归档 · {project['name']}", project["id"])
         if current is not None:
             index = self.project_filter.findData(current)
             if index >= 0:
@@ -175,7 +180,7 @@ class CostsPage(QWidget):
         workspace_id = self._require_workspace()
         if workspace_id is None:
             return
-        if not self.services.projects.list(workspace_id):
+        if not self.services.projects.list_active(workspace_id):
             QMessageBox.information(self, "费用", "请先创建项目")
             return
         dialog = CostDialog(

@@ -42,8 +42,17 @@ class DashboardService:
 
     def overview(self, workspace_id: int, *, now: datetime | None = None) -> dict:
         today = today_local(now)
-        projects = self.projects.list_for_workspace(workspace_id)
-        tasks = self.tasks.list_for_workspace(workspace_id)
+        projects = [
+            project
+            for project in self.projects.list_for_workspace(workspace_id)
+            if project.get("status") != "archived"
+        ]
+        active_ids = {int(project["id"]) for project in projects}
+        tasks = [
+            task
+            for task in self.tasks.list_for_workspace(workspace_id)
+            if int(task["project_id"]) in active_ids
+        ]
         month = month_key(today)
         cost_row = self.db.fetch_one(
             """
@@ -89,9 +98,10 @@ class DashboardService:
     def deadline_dates(self, workspace_id: int) -> set[str]:
         rows = self.db.fetch_all(
             """
-            SELECT DISTINCT end_date FROM tasks
-            WHERE workspace_id = ? AND end_date IS NOT NULL AND end_date != ''
-              AND status != 'cancelled'
+            SELECT DISTINCT tasks.end_date FROM tasks
+            JOIN projects ON projects.id = tasks.project_id
+            WHERE tasks.workspace_id = ? AND tasks.end_date IS NOT NULL AND tasks.end_date != ''
+              AND tasks.status != 'cancelled' AND projects.status != 'archived'
             """,
             (workspace_id,),
         )
@@ -99,8 +109,16 @@ class DashboardService:
 
     def tasks_on_date(self, workspace_id: int, day: date | str) -> list[dict]:
         key = day.isoformat() if isinstance(day, date) else str(day)[:10]
-        tasks = self.tasks.list_for_workspace(workspace_id)
-        projects = {row["id"]: row for row in self.projects.list_for_workspace(workspace_id)}
+        projects = {
+            row["id"]: row
+            for row in self.projects.list_for_workspace(workspace_id)
+            if row.get("status") != "archived"
+        }
+        tasks = [
+            task
+            for task in self.tasks.list_for_workspace(workspace_id)
+            if task["project_id"] in projects
+        ]
         result = []
         for task in tasks:
             if task.get("status") == "cancelled":

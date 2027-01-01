@@ -109,7 +109,10 @@ class DashboardPage(QWidget):
         self.card_delayed.refresh_theme()
         self.card_spend.set_value(f"¥{overview['this_month_cost']:.2f}")
         self.calendar.set_deadlines(self.services.dashboard.deadline_dates(workspace_id))
-        self.calendar.set_tasks(self.services.tasks.list(workspace_id))
+        active_ids = {int(project["id"]) for project in self.services.projects.list_active(workspace_id)}
+        self.calendar.set_tasks(
+            [task for task in self.services.tasks.list(workspace_id) if int(task["project_id"]) in active_ids]
+        )
         selected = self.calendar.selected_iso()
         self._show_day(selected)
         for project in overview["projects"]:

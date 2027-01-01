@@ -41,6 +41,7 @@ from pmdesktop.ui.pages import (
     UsersPage,
     WorkspacesPage,
 )
+from pmdesktop.ui.archive_page import ArchivePage
 from pmdesktop.ui.projects_page import ProjectsPage
 from pmdesktop.ui.tasks_page import TasksPage
 from pmdesktop.ui.theme import apply_theme
@@ -55,6 +56,7 @@ NAV_ITEMS = (
     ("gantt", "甘特图"),
     ("costs", "费用"),
     ("inbox", "收件箱"),
+    ("archive", "归档"),
     ("settings", "设置"),
     ("users", "用户"),
     ("workspaces", "工作区"),
@@ -189,6 +191,8 @@ class MainWindow(QMainWindow):
         costs.dataChanged.connect(self.refresh_all_views)
         inbox = InboxPage(self.services)
         inbox.dataChanged.connect(self.refresh_all_views)
+        archive = ArchivePage(self.services)
+        archive.dataChanged.connect(self.refresh_all_views)
         users_page = UsersPage(auth, users, workspaces)
         workspaces_page = WorkspacesPage(auth, workspaces)
         workspaces_page.workspaceChosen.connect(self.refresh_session_ui)
@@ -200,6 +204,7 @@ class MainWindow(QMainWindow):
             "gantt": gantt,
             "costs": costs,
             "inbox": inbox,
+            "archive": archive,
             "settings": settings,
             "users": users_page,
             "workspaces": workspaces_page,
@@ -333,6 +338,9 @@ class MainWindow(QMainWindow):
             self._pending_gantt_project_id = gantt.project_id
         costs.reload(workspace_id)
         inbox.reload(workspace_id)
+        archive = self.pages["archive"]
+        assert isinstance(archive, ArchivePage)
+        archive.reload(workspace_id)
         settings = self.pages["settings"]
         assert isinstance(settings, SettingsPage)
         settings.set_workspace(workspace_id)
@@ -355,7 +363,7 @@ class MainWindow(QMainWindow):
         if name in self.nav_buttons:
             self.nav_buttons[name].setChecked(True)
         self._refresh_nav_icons()
-        if name in {"dashboard", "projects", "tasks", "gantt", "costs", "inbox"}:
+        if name in {"dashboard", "projects", "tasks", "gantt", "costs", "inbox", "archive"}:
             self.refresh_all_views()
 
     def open_project_tasks(self, project_id: int) -> None:

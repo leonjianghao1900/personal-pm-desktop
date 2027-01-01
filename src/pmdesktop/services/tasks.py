@@ -36,8 +36,11 @@ class TaskService:
         return self.tasks.get(workspace_id, task_id)
 
     def create(self, workspace_id: int, project_id: int, data: dict) -> dict:
-        if self.projects.get(workspace_id, project_id) is None:
+        project = self.projects.get(workspace_id, project_id)
+        if project is None:
             raise DomainError("项目不存在")
+        if project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
         payload = self._normalize(data)
         self._validate_parent(workspace_id, project_id, payload.get("parent_id"))
         name = payload.pop("name")
@@ -47,6 +50,9 @@ class TaskService:
         current = self.tasks.get(workspace_id, task_id)
         if current is None:
             raise DomainError("任务不存在")
+        project = self.projects.get(workspace_id, int(current["project_id"]))
+        if project is not None and project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
         merged = {**current, **data}
         payload = self._normalize(merged)
         if "parent_id" in data or payload.get("parent_id") != current.get("parent_id"):
@@ -79,8 +85,12 @@ class TaskService:
         return self.create(workspace_id, int(parent["project_id"]), payload)
 
     def delete(self, workspace_id: int, task_id: int) -> None:
-        if self.tasks.get(workspace_id, task_id) is None:
+        current = self.tasks.get(workspace_id, task_id)
+        if current is None:
             raise DomainError("任务不存在")
+        project = self.projects.get(workspace_id, int(current["project_id"]))
+        if project is not None and project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
         ids = self.tasks.descendant_ids(workspace_id, task_id)
         self.attachments.delete_for_entities(workspace_id, "task", ids)
         if not self.tasks.delete(workspace_id, task_id):
