@@ -98,7 +98,7 @@ class CostDialog(QDialog):
     def _fill_projects(self, preferred: int | None) -> None:
         self.project.blockSignals(True)
         self.project.clear()
-        for row in self.services.projects.list(self.workspace_id):
+        for row in self.services.projects.list_active(self.workspace_id):
             self.project.addItem(row["name"], row["id"])
         if preferred is not None:
             index = self.project.findData(preferred)

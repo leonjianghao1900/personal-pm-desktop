@@ -37,6 +37,7 @@ class ProjectDialog(QDialog):
     def __init__(self, project: dict | None = None, parent=None):
         super().__init__(parent)
         self.project = project
+        self.archive_requested = False
         self.setWindowTitle("编辑项目" if project else "新建项目")
         self.resize(420, 420)
 
@@ -85,6 +86,11 @@ class ProjectDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
+        if project and (project.get("status") or "active") != "archived":
+            archive = QPushButton("归档")
+            archive.setObjectName("SecondaryButton")
+            archive.clicked.connect(self._request_archive)
+            layout.addWidget(archive)
         layout.addWidget(buttons)
 
         if project:
@@ -93,6 +99,10 @@ class ProjectDialog(QDialog):
             today = QDate.currentDate()
             self.start.setDate(today)
             self.end.setDate(today)
+
+    def _request_archive(self) -> None:
+        self.archive_requested = True
+        self.accept()
 
     def selected_color(self) -> str:
         for swatch in self._swatches:

@@ -51,10 +51,14 @@ class ProjectsPage(QWidget):
         export_btn = QPushButton("导出 Excel")
         export_btn.setObjectName("SecondaryButton")
         export_btn.clicked.connect(self._export_excel)
+        archive = QPushButton("归档")
+        archive.setObjectName("SecondaryButton")
+        archive.clicked.connect(self._archive)
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(create)
         toolbar.addWidget(edit)
+        toolbar.addWidget(archive)
         toolbar.addWidget(delete)
         toolbar.addWidget(open_tasks)
         toolbar.addWidget(gantt)
@@ -78,7 +82,7 @@ class ProjectsPage(QWidget):
         self.table.setRowCount(0)
         if workspace_id is None:
             return
-        rows = self.services.projects.list(workspace_id)
+        rows = self.services.projects.list_active(workspace_id)
         self.table.setRowCount(len(rows))
         for index, row in enumerate(rows):
             color_item = QTableWidgetItem("")
@@ -137,10 +141,37 @@ class ProjectsPage(QWidget):
         dialog = ProjectDialog(project, parent=self)
         if dialog.exec() != ProjectDialog.DialogCode.Accepted:
             return
+        if dialog.archive_requested:
+            self._archive_project(workspace_id, project_id)
+            return
         try:
             self.services.projects.update(workspace_id, project_id, dialog.payload())
         except DomainError as exc:
             QMessageBox.warning(self, "无法保存项目", str(exc))
+            return
+        self.reload(workspace_id)
+        self.dataChanged.emit()
+
+    def _archive(self) -> None:
+        workspace_id = self._require_workspace()
+        project_id = self.selected_project_id()
+        if workspace_id is None or project_id is None:
+            return
+        self._archive_project(workspace_id, project_id)
+
+    def _archive_project(self, workspace_id: int, project_id: int) -> None:
+        from pmdesktop.ui.archive_page import confirm_archive
+
+        project = self.services.projects.get(workspace_id, project_id)
+        if project is None:
+            QMessageBox.warning(self, "无法归档", "项目不存在")
+            return
+        if not confirm_archive(self, project["name"]):
+            return
+        try:
+            self.services.projects.archive(workspace_id, project_id)
+        except DomainError as exc:
+            QMessageBox.warning(self, "无法归档", str(exc))
             return
         self.reload(workspace_id)
         self.dataChanged.emit()

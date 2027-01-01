@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "personal-pm-desktop"
-version = "1.1.1"
+version = "1.2.0"
 description = "应龙桌面 (Yinglong) — offline native desktop personal project manager (PySide6 + SQLite)"
 readme = "README.md"
 requires-python = ">=3.12"

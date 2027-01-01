@@ -78,8 +78,11 @@ class InboxService:
         if project_id in ("", None):
             raise DomainError("转正需要选择目标项目")
         project_id = require_int(project_id, "项目")
-        if self.projects.get(workspace_id, project_id) is None:
+        project = self.projects.get(workspace_id, project_id)
+        if project is None:
             raise DomainError("项目不存在")
+        if project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
         start = today_local()
         end = start + timedelta(days=1)
         name = require_text(data.get("name") or item["title"], "任务名称", 200)

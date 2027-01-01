@@ -13,7 +13,7 @@ VERSION_MATCH = re.search(
     r'(?m)^version\s*=\s*"([^"]+)"',
     (ROOT / "pyproject.toml").read_text(encoding="utf-8"),
 )
-VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "1.1.1"
+VERSION = VERSION_MATCH.group(1) if VERSION_MATCH else "1.2.0"
 WIN_ICON = ROOT / "packaging" / "icons" / "yinglong.ico"
 MAC_ICON = ROOT / "packaging" / "icons" / "yinglong.icns"
 

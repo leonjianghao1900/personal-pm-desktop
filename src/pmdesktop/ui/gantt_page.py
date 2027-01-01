@@ -242,6 +242,10 @@ class TaskBarItem(QGraphicsItem):
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if getattr(self.page, "read_only", False):
+            self._mode = "click"
+            event.accept()
+            return
         self._origin_x = event.scenePos().x()
         self._origin_geom = dict(self.geom)
         x = event.pos().x()
@@ -289,9 +293,10 @@ class TaskBarItem(QGraphicsItem):
 class GanttPage(QWidget):
     dataChanged = Signal()
 
-    def __init__(self, services: WorkspaceServices, parent=None):
+    def __init__(self, services: WorkspaceServices, parent=None, *, read_only: bool = False):
         super().__init__(parent)
         self.services = services
+        self.read_only = read_only
         self.workspace_id: int | None = None
         self.project_id: int | None = None
         self.zoom = "month"
@@ -336,6 +341,8 @@ class GanttPage(QWidget):
         export_btn.clicked.connect(self._export)
         create_btn = QPushButton("新建任务")
         create_btn.clicked.connect(self._create_task)
+        create_btn.setVisible(not read_only)
+        self.project_combo.setEnabled(not read_only)
         self.range_label = QLabel()
         self.range_label.setObjectName("SectionTitle")
 
@@ -402,7 +409,13 @@ class GanttPage(QWidget):
     def reload(self, workspace_id: int | None, project_id: int | None = None) -> None:
         self.workspace_id = workspace_id
         preferred = project_id if project_id is not None else self.project_id
-        projects = self.services.projects.list(workspace_id) if workspace_id is not None else []
+        if workspace_id is None:
+            projects = []
+        elif self.read_only and project_id is not None:
+            project = self.services.projects.get(workspace_id, int(project_id))
+            projects = [project] if project is not None else []
+        else:
+            projects = self.services.projects.list_active(workspace_id)
         self.project_combo.set_projects(projects, preferred)
         self.project_id = self.project_combo.currentData()
         self._rebuild()
@@ -418,7 +431,7 @@ class GanttPage(QWidget):
         self._rebuild()
 
     def open_task(self, task_id: int) -> None:
-        if self.workspace_id is None:
+        if self.workspace_id is None or self.read_only:
             return
         task = self.services.tasks.get(self.workspace_id, task_id)
         if task is None:

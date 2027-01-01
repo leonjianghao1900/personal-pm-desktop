@@ -87,6 +87,7 @@ NAV_ICONS = {
     "gantt": "chart-gantt",
     "costs": "wallet",
     "inbox": "inbox",
+    "archive": "archive",
     "settings": "settings",
     "users": "users",
     "workspaces": "building-2",

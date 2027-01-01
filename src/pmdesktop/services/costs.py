@@ -38,6 +38,7 @@ class CostService:
     def create(self, workspace_id: int, data: dict) -> dict:
         payload = self._normalize(workspace_id, data)
         project_id = payload.pop("project_id")
+        self._require_writable(workspace_id, int(project_id))
         name = payload.pop("name")
         amount = payload.pop("amount")
         spent_at = payload.pop("spent_at")
@@ -47,6 +48,7 @@ class CostService:
         current = self.costs.get(workspace_id, cost_id)
         if current is None:
             raise DomainError("费用不存在")
+        self._require_writable(workspace_id, int(current["project_id"]))
         payload = self._normalize(workspace_id, {**current, **data})
         updated = self.costs.update(workspace_id, cost_id, payload)
         if updated is None:
@@ -54,11 +56,20 @@ class CostService:
         return updated
 
     def delete(self, workspace_id: int, cost_id: int) -> None:
-        if self.costs.get(workspace_id, cost_id) is None:
+        current = self.costs.get(workspace_id, cost_id)
+        if current is None:
             raise DomainError("费用不存在")
+        self._require_writable(workspace_id, int(current["project_id"]))
         self.attachments.delete_for_entities(workspace_id, "cost", [cost_id])
         if not self.costs.delete(workspace_id, cost_id):
             raise DomainError("费用不存在")
+
+    def _require_writable(self, workspace_id: int, project_id: int) -> None:
+        project = self.projects.get(workspace_id, project_id)
+        if project is None:
+            raise DomainError("项目不存在")
+        if project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
 
     def summary(
         self,

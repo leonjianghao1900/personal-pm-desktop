@@ -143,8 +143,8 @@ QT_QPA_PLATFORM=offscreen dist/Yinglong.app/Contents/MacOS/Yinglong --smoke-test
 发布新版本：
 
 ```bash
-git tag v1.1.1
-git push origin v1.1.1
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 请保证标签版本与 `pyproject.toml` / `src/pmdesktop/__init__.py` 中的版本一致。现有 `.github/workflows/ci.yml` 仍会在 PR 与 `main` 上运行测试和安全检查。

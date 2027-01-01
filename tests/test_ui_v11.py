@@ -135,11 +135,11 @@ def test_packaging_uses_yinglong_names_and_keeps_data_dir():
     assert '-volname "Yinglong"' in dmg
     assert "Yinglong-Setup-" in workflow
     assert "dist/Yinglong/Yinglong.exe" in workflow
-    assert is_recognized_asset("Yinglong-1.1.1-windows-x64.zip")
+    assert is_recognized_asset("Yinglong-1.2.0-windows-x64.zip")
     assert is_recognized_asset("PersonalPMDesktop-1.0.0-macos-arm64.dmg")
     assert matching_release_assets(
-        [{"name": "Yinglong-Setup-1.1.1.exe"}, {"name": "notes.txt"}, {"name": "PersonalPMDesktop-Setup-1.0.0.exe"}]
-    ) == ["Yinglong-Setup-1.1.1.exe", "PersonalPMDesktop-Setup-1.0.0.exe"]
+        [{"name": "Yinglong-Setup-1.2.0.exe"}, {"name": "notes.txt"}, {"name": "PersonalPMDesktop-Setup-1.0.0.exe"}]
+    ) == ["Yinglong-Setup-1.2.0.exe", "PersonalPMDesktop-Setup-1.0.0.exe"]
     assert "SF Pro Display" not in (REPO_ROOT / "src" / "pmdesktop" / "ui" / "themes" / "light.qss").read_text(encoding="utf-8")
     assert "NS_WINDOW_BELOW" in (REPO_ROOT / "src" / "pmdesktop" / "platform" / "chrome.py").read_text(encoding="utf-8")
     assert "Native cocoa window is not blank" in workflow

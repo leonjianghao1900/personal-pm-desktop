@@ -67,6 +67,7 @@ def run_smoke_test(data_dir: str | None) -> int:
     from pmdesktop.ui.icons import lucide_svg
 
     lucide_svg("layout-dashboard")
+    lucide_svg("archive")
 
     app = ensure_application(["pmdesktop-smoke-test"])
     if load_app_icon().isNull():

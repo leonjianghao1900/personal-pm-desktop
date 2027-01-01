@@ -21,6 +21,35 @@ class ProjectService:
     def list(self, workspace_id: int) -> list[dict]:
         return self.projects.list_with_task_counts(workspace_id)
 
+    def list_active(self, workspace_id: int) -> list[dict]:
+        return [row for row in self.list(workspace_id) if row.get("status") != "archived"]
+
+    def list_archived(self, workspace_id: int) -> list[dict]:
+        return [row for row in self.list(workspace_id) if row.get("status") == "archived"]
+
+    def archive(self, workspace_id: int, project_id: int) -> dict:
+        return self._set_status(workspace_id, project_id, "archived")
+
+    def restore(self, workspace_id: int, project_id: int) -> dict:
+        return self._set_status(workspace_id, project_id, "active")
+
+    def require_writable(self, workspace_id: int, project_id: int) -> dict:
+        project = self.projects.get(workspace_id, project_id)
+        if project is None:
+            raise DomainError("项目不存在")
+        if project.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
+        return project
+
+    def _set_status(self, workspace_id: int, project_id: int, status: str) -> dict:
+        current = self.projects.get(workspace_id, project_id)
+        if current is None:
+            raise DomainError("项目不存在")
+        updated = self.projects.update(workspace_id, project_id, {**current, "status": status})
+        if updated is None:
+            raise DomainError("项目不存在")
+        return updated
+
     def get(self, workspace_id: int, project_id: int) -> dict | None:
         return self.projects.get(workspace_id, project_id)
 

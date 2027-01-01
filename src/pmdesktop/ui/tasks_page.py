@@ -156,7 +156,7 @@ class TasksPage(QWidget):
         self.project_filter.clear()
         self.project_filter.addItem("全部项目", None)
         if workspace_id is not None:
-            for project in self.services.projects.list(workspace_id):
+            for project in self.services.projects.list_active(workspace_id):
                 self.project_filter.addItem(project["name"], project["id"])
         if current is not None:
             index = self.project_filter.findData(current)
@@ -219,6 +219,12 @@ class TasksPage(QWidget):
         project_id = self.project_filter.currentData()
         try:
             tasks = self.services.tasks.list(self.workspace_id, project_id)
+            if project_id is None:
+                active_ids = {
+                    int(project["id"])
+                    for project in self.services.projects.list_active(self.workspace_id)
+                }
+                tasks = [task for task in tasks if int(task["project_id"]) in active_ids]
         except DomainError:
             tasks = []
         visible = [task for task in tasks if self._matches(task) or self._has_matching_child(task, tasks)]
@@ -405,7 +411,7 @@ class TasksPage(QWidget):
             return None
         project_id = self.project_filter.currentData()
         if project_id is None:
-            projects = self.services.projects.list(self.workspace_id)
+            projects = self.services.projects.list_active(self.workspace_id)
             if not projects:
                 QMessageBox.information(self, "任务", "请先创建项目")
                 return None

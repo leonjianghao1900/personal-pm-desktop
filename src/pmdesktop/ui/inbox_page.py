@@ -152,7 +152,7 @@ class InboxPage(QWidget):
         dialog = InboxDialog(
             attachments=self.services.attachments,
             workspace_id=workspace_id,
-            projects=self.services.projects.list(workspace_id),
+            projects=self.services.projects.list_active(workspace_id),
             parent=self,
         )
         if dialog.exec() != InboxDialog.DialogCode.Accepted:
@@ -177,7 +177,7 @@ class InboxPage(QWidget):
         dialog = InboxDialog(
             attachments=self.services.attachments,
             workspace_id=workspace_id,
-            projects=self.services.projects.list(workspace_id),
+            projects=self.services.projects.list_active(workspace_id),
             item=item,
             parent=self,
         )
@@ -221,7 +221,7 @@ class InboxPage(QWidget):
         item = self.services.inbox.get(workspace_id, item_id)
         if item is None:
             return
-        projects = self.services.projects.list(workspace_id)
+        projects = self.services.projects.list_active(workspace_id)
         if not projects:
             QMessageBox.information(self, "转正", "请先创建项目")
             return

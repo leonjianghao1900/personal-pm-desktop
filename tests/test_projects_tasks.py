@@ -20,6 +20,7 @@ def test_project_crud_and_cascade_attachment_cleanup(admin_env, tmp_path):
     assert updated["status"] == "archived"
     listed = services.projects.list(workspace_id)
     assert listed[0]["name"] == "Demo Archived"
+    services.projects.restore(workspace_id, project["id"])
 
     task = services.tasks.create(workspace_id, project["id"], {"name": "Demo Task"})
     blob = tmp_path / "note.txt"
