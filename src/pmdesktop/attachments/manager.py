@@ -58,6 +58,7 @@ class AttachmentManager:
             f"SELECT id FROM {table} WHERE workspace_id = ? AND id = ?",
             (workspace_id, entity_id),
         )
+        self._reject_archived_project(workspace_id, entity_type, entity_id)
         if owner is None:
             raise AttachmentError("附件所属记录不存在")
         existing = self.repo.list_for_entity(workspace_id, entity_type, entity_id)
@@ -105,6 +106,7 @@ class AttachmentManager:
         row = self.repo.get(workspace_id, attachment_id)
         if row is None:
             raise AttachmentError("附件不存在")
+        self._reject_archived_project(workspace_id, row["entity_type"], int(row["entity_id"]))
         path = self.blob_path(workspace_id, row["stored_path"])
         self.repo.delete(workspace_id, attachment_id)
         try:
@@ -157,6 +159,30 @@ class AttachmentManager:
                 self.blob_path(workspace_id, stored_path).unlink()
             except (FileNotFoundError, AttachmentError):
                 continue
+
+    def _reject_archived_project(self, workspace_id: int, entity_type: str, entity_id: int) -> None:
+        if entity_type == "task":
+            row = self.db.fetch_one(
+                """
+                SELECT projects.status FROM tasks
+                JOIN projects ON projects.id = tasks.project_id
+                WHERE tasks.workspace_id = ? AND tasks.id = ?
+                """,
+                (workspace_id, entity_id),
+            )
+        elif entity_type == "cost":
+            row = self.db.fetch_one(
+                """
+                SELECT projects.status FROM costs
+                JOIN projects ON projects.id = costs.project_id
+                WHERE costs.workspace_id = ? AND costs.id = ?
+                """,
+                (workspace_id, entity_id),
+            )
+        else:
+            return
+        if row is not None and row["status"] == "archived":
+            raise AttachmentError("项目已归档，恢复后才能修改")
 
     @staticmethod
     def _clean_relative(stored_path: str) -> str:

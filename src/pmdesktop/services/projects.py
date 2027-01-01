@@ -62,6 +62,8 @@ class ProjectService:
         current = self.projects.get(workspace_id, project_id)
         if current is None:
             raise DomainError("项目不存在")
+        if current.get("status") == "archived":
+            raise DomainError("项目已归档，恢复后才能修改")
         payload = self._normalize({**current, **data}, creating=False)
         updated = self.projects.update(workspace_id, project_id, payload)
         if updated is None:
@@ -69,8 +71,11 @@ class ProjectService:
         return updated
 
     def delete(self, workspace_id: int, project_id: int) -> None:
-        if self.projects.get(workspace_id, project_id) is None:
+        current = self.projects.get(workspace_id, project_id)
+        if current is None:
             raise DomainError("项目不存在")
+        if current.get("status") == "archived":
+            raise DomainError("项目已归档，请先恢复再删除")
         task_ids = [
             int(row["id"])
             for row in self.db.fetch_all(

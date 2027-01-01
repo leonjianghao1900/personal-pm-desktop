@@ -181,6 +181,10 @@ class ProjectsPage(QWidget):
         project_id = self.selected_project_id()
         if workspace_id is None or project_id is None:
             return
+        project = self.services.projects.get(workspace_id, project_id)
+        if project is not None and project.get("status") == "archived":
+            QMessageBox.warning(self, "无法删除项目", "项目已归档，请先恢复再删除")
+            return
         confirm = QMessageBox.question(
             self, "删除项目", "删除项目会级联删除任务、依赖、费用和附件，确认？"
         )
